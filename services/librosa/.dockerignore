@@ -1,0 +1,16 @@
+.git
+__pycache__
+.pytest_cache
+*.pyc
+*.wav
+*.mp3
+client
+cmd
+tests
+README.md
+compose.yaml
+.env
+.env.*
+**/__pycache__
+**/*.pyc
+.DS_Store

@@ -1,0 +1,6 @@
+# Optional: use with -f compose.yaml -f compose.isolated.yaml.
+# Join Reporter to the same private network. Host published-port access may
+# differ by Docker engine; test connectivity in the target environment.
+networks:
+  private:
+    internal: true

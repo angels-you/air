@@ -1,0 +1,28 @@
+services:
+  allinone:
+    image: angelsyou/air-allinone:${ALLINONE_TAG:-latest}
+    build:
+      context: .
+      args:
+        ALLINONE_MODEL: ${ALLINONE_MODEL:-harmonix-all}
+    environment:
+      ALLINONE_DEVICE: cpu
+      ALLINONE_THREADS: ${ALLINONE_THREADS:-4}
+      ALLINONE_MAX_BYTES: ${ALLINONE_MAX_BYTES:-419430400}
+      ALLINONE_MAX_SECONDS: ${ALLINONE_MAX_SECONDS:-600}
+      ALLINONE_API_KEY: ${ALLINONE_API_KEY:-}
+    ports:
+      - "127.0.0.1:${ALLINONE_PORT:-8090}:8090"
+    # weights are in the image; a request only writes the decoded upload
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m
+      - /work:size=2g,uid=10001,gid=10001,mode=0700
+    cap_drop:
+      - ALL
+    # about 0.6 GB + 11 MB per second of audio: 8g is for the 600 s above
+    mem_limit: ${ALLINONE_MEMORY:-8g}
+    init: true
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true

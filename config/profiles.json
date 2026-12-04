@@ -1,0 +1,36 @@
+{
+  "default": "standard",
+  "profiles": {
+    "technical": {
+      "description": "Measurements only: FFmpeg/FFprobe, Chromaprint, Librosa. No OpenAI Summary.",
+      "providers": ["ffmpeg", "chromaprint", "librosa"],
+      "summary": false
+    },
+    "local": {
+      "description": "Local music analysis (every active local model) plus the OpenAI Summary. Local means local analysis, not zero external requests.",
+      "providers": ["ffmpeg", "chromaprint", "librosa", "clap", "demucs", "whisper", "allinone", "essentia", "musicnn", "mert", "muq", "panns", "basicpitch", "qwen_local", "openai_summary", "openai_embeddings"]
+    },
+    "basic": {
+      "description": "FFmpeg, Librosa, Chromaprint, OpenAI Summary and OpenAI Embeddings.",
+      "providers": ["ffmpeg", "librosa", "chromaprint", "openai_summary", "openai_embeddings"]
+    },
+    "standard": {
+      "description": "Basic plus CLAP, OpenAI Audio, Whisper, ReccoBeats and MusicBrainz.",
+      "extends": "basic",
+      "providers": ["clap", "openai_audio", "whisper", "reccobeats", "musicbrainz"]
+    },
+    "advanced": {
+      "description": "Standard plus Demucs, All-In-One, Gemini, Cyanite and the similar artist and track sources.",
+      "extends": "standard",
+      "providers": ["demucs", "allinone", "gemini", "cyanite", "lastfm", "musicatlas", "aims"]
+    },
+    "full": {
+      "description": "Every enabled and allowed provider, within the budget.",
+      "all": true
+    },
+    "custom": {
+      "description": "The providers come from options.providers of the job.",
+      "from_job": true
+    }
+  }
+}

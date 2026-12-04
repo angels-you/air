@@ -1,0 +1,462 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "version": "1.0.0",
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string",
+      "description": "The track title as supplied; empty when none was supplied."
+    },
+    "description": {
+      "type": "object",
+      "properties": {
+        "short": {
+          "type": "string",
+          "description": "One sentence."
+        },
+        "medium": {
+          "type": "string",
+          "description": "Two to four sentences."
+        },
+        "long": {
+          "type": "string",
+          "description": "A full paragraph."
+        },
+        "editorial": {
+          "type": "string",
+          "description": "Editorial presentation text."
+        },
+        "production": {
+          "type": "string",
+          "description": "Production and sound description."
+        },
+        "vibe": {
+          "type": "string",
+          "description": "Atmosphere in a few words."
+        }
+      },
+      "required": [
+        "short",
+        "medium",
+        "long",
+        "editorial",
+        "production",
+        "vibe"
+      ],
+      "additionalProperties": false
+    },
+    "genres": {
+      "type": "object",
+      "properties": {
+        "primary": {
+          "type": "string",
+          "description": "Main genre, Normalized snake_case English tags."
+        },
+        "secondary": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Normalized snake_case English tags."
+        },
+        "related": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Normalized snake_case English tags."
+        }
+      },
+      "required": [
+        "primary",
+        "secondary",
+        "related"
+      ],
+      "additionalProperties": false
+    },
+    "moods": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Normalized snake_case English tags."
+    },
+    "emotions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Normalized snake_case English tags."
+    },
+    "themes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Normalized snake_case English tags."
+    },
+    "instruments": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Instruments heard or reported by providers. Normalized snake_case English tags."
+    },
+    "textures": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Normalized snake_case English tags."
+    },
+    "influences": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Stylistic influences; a hypothesis, never a fact about the artist."
+    },
+    "eras": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Normalized snake_case English tags."
+    },
+    "vocals": {
+      "type": "object",
+      "properties": {
+        "present": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "null when unknown."
+        },
+        "type": {
+          "type": "string",
+          "description": "Acoustic register only (for example low_pitched, high_pitched, mixed); never gender or identity. Empty when unknown."
+        },
+        "styles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Normalized snake_case English tags."
+        },
+        "rap": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "spoken": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "backing": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "harmonies": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "languages": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "ISO 639-1 codes of the sung languages."
+        }
+      },
+      "required": [
+        "present",
+        "type",
+        "styles",
+        "rap",
+        "spoken",
+        "backing",
+        "harmonies",
+        "languages"
+      ],
+      "additionalProperties": false,
+      "description": "Acoustic characteristics of the voice only."
+    },
+    "production": {
+      "type": "object",
+      "properties": {
+        "style": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Normalized snake_case English tags."
+        },
+        "character": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Normalized snake_case English tags."
+        },
+        "arrangement": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Normalized snake_case English tags."
+        },
+        "effects": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Normalized snake_case English tags."
+        },
+        "recording": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Recording character; null when unknown."
+        }
+      },
+      "required": [
+        "style",
+        "character",
+        "arrangement",
+        "effects",
+        "recording"
+      ],
+      "additionalProperties": false
+    },
+    "activities": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Normalized snake_case English tags."
+    },
+    "situations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Normalized snake_case English tags."
+    },
+    "seasons": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Normalized snake_case English tags."
+    },
+    "time_of_day": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Normalized snake_case English tags."
+    },
+    "audience_hypotheses": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Hypotheses about listeners; never demographics of performers."
+    },
+    "playlist_tags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Normalized snake_case English tags."
+    },
+    "search_tags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Normalized snake_case English tags."
+    },
+    "highlights": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Notable moments, with times only when supplied by providers."
+    },
+    "strengths": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "uncertainties": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "What is unsure or unknown."
+    },
+    "contradictions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Disagreements between providers."
+    },
+    "search_text": {
+      "type": "string",
+      "description": "A dense English text for semantic search."
+    },
+    "similar_artists": {
+      "type": "array",
+      "description": "Stylistic comparisons (style_inference); no scores, no identifiers.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "reason"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "similar_tracks": {
+      "type": "array",
+      "description": "Stylistic comparisons (style_inference); no scores, no identifiers.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "artist": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "artist",
+          "title",
+          "reason"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "lyrics": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "summary": {
+              "type": "string",
+              "description": "Summary of the supplied lyrics only; never invented lines."
+            },
+            "topics": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Normalized snake_case English tags."
+            },
+            "keywords": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "sentiment": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "positive",
+                "negative",
+                "mixed",
+                "neutral",
+                null
+              ]
+            },
+            "explicit": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "translation": {
+              "type": "string",
+              "description": "Translation into the report language only when translate_lyrics is true; otherwise empty."
+            }
+          },
+          "required": [
+            "summary",
+            "topics",
+            "keywords",
+            "sentiment",
+            "explicit",
+            "translation"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "null when no lyrics were supplied."
+    },
+    "language": {
+      "type": "string",
+      "description": "ISO 639-1 code of the descriptions."
+    }
+  },
+  "required": [
+    "title",
+    "description",
+    "genres",
+    "moods",
+    "emotions",
+    "themes",
+    "instruments",
+    "textures",
+    "influences",
+    "eras",
+    "vocals",
+    "production",
+    "activities",
+    "situations",
+    "seasons",
+    "time_of_day",
+    "audience_hypotheses",
+    "playlist_tags",
+    "search_tags",
+    "highlights",
+    "strengths",
+    "uncertainties",
+    "contradictions",
+    "search_text",
+    "similar_artists",
+    "similar_tracks",
+    "lyrics",
+    "language"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,58 @@
+services:
+  essentia:
+    build: .
+    platform: linux/amd64
+    init: true
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${ESSENTIA_PORT:-8091}:8080"
+    environment:
+      ESSENTIA_MODELS_DIR: /models/essentia
+      ESSENTIA_MODELS: ${ESSENTIA_MODELS:-all}
+      ESSENTIA_MODELS_REQUIRED: ${ESSENTIA_MODELS_REQUIRED:-true}
+      ESSENTIA_TOP_TAGS: ${ESSENTIA_TOP_TAGS:-15}
+      MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-209715200}
+      MAX_AUDIO_SECONDS: ${MAX_AUDIO_SECONDS:-1800}
+      MAX_CONCURRENT: ${MAX_CONCURRENT:-1}
+      ANALYSIS_TIMEOUT_SECONDS: ${ANALYSIS_TIMEOUT_SECONDS:-300}
+      UPLOAD_TIMEOUT_SECONDS: ${UPLOAD_TIMEOUT_SECONDS:-120}
+      API_TOKEN: ${API_TOKEN:-}
+      SOURCE_URL: ${SOURCE_URL:-}
+    volumes:
+      - models:/models:ro
+    read_only: true
+    tmpfs:
+      - /tmp:size=1536m,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 4g
+    cpus: 4.0
+    pids_limit: 256
+    networks: [private]
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/ready', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 90s
+
+  # one-shot install of the weights into the volume:
+  #   docker compose run --rm download            (core + musicnn)
+  #   docker compose run --rm download core maest
+  download:
+    build: .
+    platform: linux/amd64
+    profiles: [setup]
+    entrypoint: [python, download.py]
+    environment:
+      ESSENTIA_MODELS_DIR: /models/essentia
+    volumes:
+      - models:/models
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+volumes:
+  models:
+networks:
+  private:
+    driver: bridge

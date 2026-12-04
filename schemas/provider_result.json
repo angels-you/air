@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "version": "1.0.0",
+  "title": "AIR provider result",
+  "type": "object",
+  "required": [
+    "provider",
+    "status"
+  ],
+  "properties": {
+    "provider": {
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "local",
+        "api",
+        "hybrid"
+      ]
+    },
+    "status": {
+      "enum": [
+        "pending",
+        "running",
+        "complete",
+        "partial",
+        "failed",
+        "timeout",
+        "skipped",
+        "disabled",
+        "unavailable",
+        "cancelled"
+      ]
+    },
+    "model": {
+      "type": "string"
+    },
+    "version": {
+      "type": "string"
+    },
+    "started": {
+      "type": "integer"
+    },
+    "finished": {
+      "type": "integer"
+    },
+    "elapsed_ms": {
+      "type": "integer"
+    },
+    "attempts": {
+      "type": "integer"
+    },
+    "error": {
+      "type": "object",
+      "required": [
+        "code",
+        "message"
+      ]
+    },
+    "adapter_version": {
+      "type": "string"
+    }
+  }
+}

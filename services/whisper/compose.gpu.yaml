@@ -1,0 +1,15 @@
+# NVIDIA GPU (linux/amd64): docker compose -f compose.yaml -f compose.gpu.yaml up -d --build
+# CUDA 12.8 and cuDNN 9 from the base image (Dockerfile.gpu). The host needs
+# the NVIDIA driver (570 or newer for Blackwell) and nvidia-container-toolkit.
+# Not run on a GPU by the authors.
+services:
+  whisper:
+    image: angelsyou/air-whisper:${VERSION:-latest}-gpu
+    build:
+      dockerfile: Dockerfile.gpu
+      args:
+        WHISPER_MODEL: ${WHISPER_MODEL:-large-v3-turbo}
+    environment:
+      WHISPER_DEVICE: cuda
+      WHISPER_COMPUTE_TYPE: ${WHISPER_GPU_COMPUTE_TYPE:-float16}
+    gpus: all

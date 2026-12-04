@@ -1,0 +1,7 @@
+# torch==2.7.1 is installed by the Dockerfile from TORCH_INDEX (cpu or cuda wheels)
+transformers==4.55.4
+huggingface-hub==0.36.2
+numpy==2.2.6
+fastapi==0.116.1
+uvicorn==0.35.0
+python-multipart==0.0.20

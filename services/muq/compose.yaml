@@ -1,0 +1,60 @@
+services:
+  # one-shot: fills the weights volume with the pinned snapshots (5.1 GB)
+  # and checks their sha256. Run once: docker compose run --rm weights
+  weights:
+    build:
+      context: .
+      args:
+        TORCH_INDEX: ${TORCH_INDEX:-https://download.pytorch.org/whl/cpu}
+    image: angelsyou/air-muq:${MUQ_IMAGE_TAG:-latest}
+    profiles: [init]
+    environment:
+      HF_HUB_OFFLINE: "0"
+    command: [python, -m, app.download]
+    volumes:
+      - models:/models/muq
+    restart: "no"
+
+  muq:
+    build:
+      context: .
+      args:
+        TORCH_INDEX: ${TORCH_INDEX:-https://download.pytorch.org/whl/cpu}
+    image: angelsyou/air-muq:${MUQ_IMAGE_TAG:-latest}
+    ports:
+      - "127.0.0.1:${MUQ_PORT:-8090}:8090"
+    environment:
+      MUQ_DEVICE: ${MUQ_DEVICE:-cpu}
+      MUQ_MODELS: ${MUQ_MODELS:-muq,mulan}
+      MUQ_THREADS: ${MUQ_THREADS:-4}
+      MUQ_BATCH: ${MUQ_BATCH:-1}
+      MUQ_LAYER: ${MUQ_LAYER:--1}
+      MUQ_WINDOW_SECONDS: ${MUQ_WINDOW_SECONDS:-10}
+      MUQ_TOP_K: ${MUQ_TOP_K:-10}
+      MUQ_MAX_BYTES: ${MUQ_MAX_BYTES:-536870912}
+      MUQ_MAX_SECONDS: ${MUQ_MAX_SECONDS:-1800}
+      MUQ_MAX_LABELS: ${MUQ_MAX_LABELS:-2000}
+      MUQ_API_KEY: ${MUQ_API_KEY:-}
+    volumes:
+      - models:/models/muq:ro
+    restart: unless-stopped
+    read_only: true
+    # uploads are spooled here while they are decoded
+    tmpfs:
+      - /tmp:size=1g,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    init: true
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/readyz', timeout=4).read()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 300s
+    deploy:
+      resources:
+        limits:
+          memory: 8g
+
+volumes:
+  models:

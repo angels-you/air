@@ -1,0 +1,5 @@
+transformers==4.40.2
+huggingface-hub==0.30.2
+numpy==1.26.4
+fastapi==0.115.12
+uvicorn==0.34.2

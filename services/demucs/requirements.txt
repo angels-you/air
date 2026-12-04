@@ -1,0 +1,6 @@
+# torch and torchaudio are installed by the Dockerfile (TORCH_VERSION, 2.5.1 on cpu)
+demucs==4.0.1
+numpy==1.26.4
+soundfile==0.12.1
+fastapi==0.115.12
+uvicorn==0.34.2

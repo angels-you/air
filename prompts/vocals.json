@@ -1,0 +1,101 @@
+{
+  "version": "1",
+  "labels": [
+    {
+      "label": "no_vocals",
+      "prompt": "instrumental music without vocals"
+    },
+    {
+      "label": "lead_vocals",
+      "prompt": "music with lead vocals"
+    },
+    {
+      "label": "low_pitched_vocals",
+      "prompt": "low-pitched vocals"
+    },
+    {
+      "label": "mid_pitched_vocals",
+      "prompt": "mid-range vocals"
+    },
+    {
+      "label": "high_pitched_vocals",
+      "prompt": "high-pitched vocals"
+    },
+    {
+      "label": "breathy_vocals",
+      "prompt": "breathy vocals"
+    },
+    {
+      "label": "soft_vocals",
+      "prompt": "soft gentle vocals"
+    },
+    {
+      "label": "powerful_vocals",
+      "prompt": "powerful belting vocals"
+    },
+    {
+      "label": "raspy_vocals",
+      "prompt": "raspy gritty vocals"
+    },
+    {
+      "label": "falsetto",
+      "prompt": "falsetto singing"
+    },
+    {
+      "label": "whispered_vocals",
+      "prompt": "whispered vocals"
+    },
+    {
+      "label": "screamed_vocals",
+      "prompt": "screamed vocals"
+    },
+    {
+      "label": "growled_vocals",
+      "prompt": "growled vocals"
+    },
+    {
+      "label": "rap",
+      "prompt": "rap vocals"
+    },
+    {
+      "label": "spoken_word",
+      "prompt": "spoken word"
+    },
+    {
+      "label": "autotuned_vocals",
+      "prompt": "auto-tuned vocals"
+    },
+    {
+      "label": "vocoder",
+      "prompt": "vocoder vocals"
+    },
+    {
+      "label": "vocal_harmonies",
+      "prompt": "vocal harmonies"
+    },
+    {
+      "label": "backing_vocals",
+      "prompt": "backing vocals"
+    },
+    {
+      "label": "choir_vocals",
+      "prompt": "choir singing"
+    },
+    {
+      "label": "operatic_vocals",
+      "prompt": "operatic singing"
+    },
+    {
+      "label": "vocal_chops",
+      "prompt": "chopped vocal samples"
+    },
+    {
+      "label": "humming",
+      "prompt": "humming"
+    },
+    {
+      "label": "children_choir",
+      "prompt": "children's choir"
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+# secrets: only the examples are committed (cmd/.env.example and the
+# container settings of each model, services/<name>/.env.example)
+.env
+.env.*
+*.env
+cmd/.env
+cmd/.env.*
+!cmd/.env.example
+!services/*/.env.example
+*.bak
+*.pem
+*.key
+*.p12
+*.creds
+*.crt
+
+# the markdown at the root: the readme, the providers and the licences
+/*.md
+!/README.md
+!/PROVIDERS.md
+!/LICENSES.md
+
+# editors, tools, os
+.DS_Store
+*.swp
+# hidden folders of editors and tools
+.*/
+!.github/
+
+# builds, runs, reports
+/air
+/reporter
+/cmd/air
+/cmd/reporter/reporter
+/dist/
+/out/
+*.test
+*.out
+*.log
+coverage.*
+
+# python (services/)
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+
+# local temp audio (model weights live in the images and docker volumes, never here)
+/tmp/
+
+# private test tracks: never committed
+tests/music/
+
+# local notes
+/cmd/run.md

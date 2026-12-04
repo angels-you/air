@@ -1,0 +1,15 @@
+.git
+.env
+__pycache__
+*.pyc
+*.wav
+*.mp3
+*.zip
+client
+cmd
+tests
+.env.*
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.DS_Store

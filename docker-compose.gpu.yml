@@ -1,0 +1,97 @@
+# GPU mode of the local model services (NVIDIA, linux/amd64). An override of
+# docker-compose.yml:
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml --profile models build
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml --profile models up -d
+# Seven services run on the GPU: clap, demucs, whisper, allinone, mert, muq,
+# panns. librosa, essentia, musicnn and basicpitch stay on the CPU in both
+# modes (same images). The GPU images are tagged <version>-gpu and built with
+# torch 2.7.1 for CUDA 12.8, the first wheels that know the RTX 50 / RTX PRO
+# Blackwell cards; whisper uses the CUDA 12.8 + cuDNN 9 base image.
+# The host needs the NVIDIA driver (570 or newer for Blackwell) and
+# nvidia-container-toolkit. Tell air too: <NAME>_DEVICE=cuda in cmd/.env
+# puts these providers under GPU_CONCURRENCY.
+services:
+  air-clap:
+    image: angelsyou/air-clap:${AIR_SERVICES_VERSION:-latest}-gpu
+    build:
+      context: services/clap
+      args:
+        TORCH_VERSION: 2.7.1
+        TORCH_INDEX: https://download.pytorch.org/whl/cu128
+    environment:
+      CLAP_DEVICE: cuda
+      CUDA_CACHE_PATH: /tmp/nv
+    gpus: all
+
+  air-demucs:
+    image: angelsyou/air-demucs:${AIR_SERVICES_VERSION:-latest}-gpu
+    build:
+      context: services/demucs
+      args:
+        TORCH_VERSION: 2.7.1
+        TORCH_INDEX: https://download.pytorch.org/whl/cu128
+    environment:
+      DEMUCS_DEVICE: cuda
+      CUDA_CACHE_PATH: /tmp/nv
+    gpus: all
+
+  air-allinone:
+    image: angelsyou/air-allinone:${AIR_SERVICES_VERSION:-latest}-gpu
+    build:
+      context: services/allinone
+      args:
+        TORCH_VERSION: 2.7.1
+        TORCH_INDEX: https://download.pytorch.org/whl/cu128
+    environment:
+      ALLINONE_DEVICE: cuda
+      CUDA_CACHE_PATH: /tmp/nv
+    gpus: all
+
+  air-mert:
+    image: angelsyou/air-mert:${AIR_SERVICES_VERSION:-latest}-gpu
+    build:
+      context: services/mert
+      args:
+        TORCH_VERSION: 2.7.1
+        TORCH_INDEX: https://download.pytorch.org/whl/cu128
+    environment:
+      MERT_DEVICE: cuda
+      CUDA_CACHE_PATH: /tmp/nv
+    gpus: all
+
+  air-muq:
+    image: angelsyou/air-muq:${AIR_SERVICES_VERSION:-latest}-gpu
+    build:
+      context: services/muq
+      args:
+        TORCH_VERSION: 2.7.1
+        TORCH_INDEX: https://download.pytorch.org/whl/cu128
+        TORCHVISION_VERSION: 0.22.1
+    environment:
+      MUQ_DEVICE: cuda
+      CUDA_CACHE_PATH: /tmp/nv
+    gpus: all
+
+  air-panns:
+    image: angelsyou/air-panns:${AIR_SERVICES_VERSION:-latest}-gpu
+    build:
+      context: services/panns
+      args:
+        TORCH_VERSION: 2.7.1
+        TORCH_INDEX: https://download.pytorch.org/whl/cu128
+    environment:
+      PANNS_DEVICE: cuda
+      CUDA_CACHE_PATH: /tmp/nv
+    gpus: all
+
+  air-whisper:
+    image: angelsyou/air-whisper:${AIR_SERVICES_VERSION:-latest}-gpu
+    build:
+      context: services/whisper
+      dockerfile: Dockerfile.gpu
+      args:
+        WHISPER_MODEL: ${WHISPER_GPU_MODEL:-large-v3-turbo}
+    environment:
+      WHISPER_DEVICE: cuda
+      WHISPER_COMPUTE_TYPE: ${WHISPER_GPU_COMPUTE_TYPE:-float16}
+    gpus: all

@@ -1,0 +1,18 @@
+services:
+  panns:
+    build: .
+    image: angelsyou/air-panns:${PANNS_IMAGE_TAG:-latest}
+    ports:
+      - "127.0.0.1:${PANNS_PORT:-8096}:8080"
+    env_file: .env.example
+    init: true
+    restart: unless-stopped
+    read_only: true
+    # the upload is spooled here while it is analysed (PANNS_MAX_UPLOAD_MB), plus the matplotlib and numba caches
+    tmpfs:
+      - /tmp:size=536870912,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    mem_limit: 4g
+    cpus: 4

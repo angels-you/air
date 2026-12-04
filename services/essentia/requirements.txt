@@ -1,0 +1,8 @@
+# verified natively on macOS arm64 / Python 3.11; the Linux wheel of
+# essentia-tensorflow exists for x86_64 only (TensorFlow is inside the wheel)
+essentia-tensorflow==2.1b6.dev1389
+numpy==2.4.6
+fastapi==0.165.1
+uvicorn==0.55.0
+PyYAML==6.0.4
+six==1.17.0

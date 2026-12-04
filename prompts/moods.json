@@ -1,0 +1,217 @@
+{
+  "version": "1",
+  "labels": [
+    {
+      "label": "happy",
+      "prompt": "happy music"
+    },
+    {
+      "label": "sad",
+      "prompt": "sad music"
+    },
+    {
+      "label": "melancholic",
+      "prompt": "melancholic music"
+    },
+    {
+      "label": "nostalgic",
+      "prompt": "nostalgic music"
+    },
+    {
+      "label": "romantic",
+      "prompt": "romantic music"
+    },
+    {
+      "label": "dreamy",
+      "prompt": "dreamy music"
+    },
+    {
+      "label": "calm",
+      "prompt": "calm music"
+    },
+    {
+      "label": "peaceful",
+      "prompt": "peaceful music"
+    },
+    {
+      "label": "relaxed",
+      "prompt": "relaxed music"
+    },
+    {
+      "label": "energetic",
+      "prompt": "energetic music"
+    },
+    {
+      "label": "uplifting",
+      "prompt": "uplifting music"
+    },
+    {
+      "label": "euphoric",
+      "prompt": "euphoric music"
+    },
+    {
+      "label": "joyful",
+      "prompt": "joyful music"
+    },
+    {
+      "label": "playful",
+      "prompt": "playful music"
+    },
+    {
+      "label": "hopeful",
+      "prompt": "hopeful music"
+    },
+    {
+      "label": "confident",
+      "prompt": "confident music"
+    },
+    {
+      "label": "empowering",
+      "prompt": "empowering music"
+    },
+    {
+      "label": "aggressive",
+      "prompt": "aggressive music"
+    },
+    {
+      "label": "angry",
+      "prompt": "angry music"
+    },
+    {
+      "label": "dark",
+      "prompt": "dark music"
+    },
+    {
+      "label": "ominous",
+      "prompt": "ominous music"
+    },
+    {
+      "label": "tense",
+      "prompt": "tense music"
+    },
+    {
+      "label": "anxious",
+      "prompt": "anxious music"
+    },
+    {
+      "label": "mysterious",
+      "prompt": "mysterious music"
+    },
+    {
+      "label": "epic",
+      "prompt": "epic music"
+    },
+    {
+      "label": "dramatic",
+      "prompt": "dramatic music"
+    },
+    {
+      "label": "triumphant",
+      "prompt": "triumphant music"
+    },
+    {
+      "label": "heroic",
+      "prompt": "heroic music"
+    },
+    {
+      "label": "bittersweet",
+      "prompt": "bittersweet music"
+    },
+    {
+      "label": "longing",
+      "prompt": "longing music"
+    },
+    {
+      "label": "lonely",
+      "prompt": "lonely music"
+    },
+    {
+      "label": "introspective",
+      "prompt": "introspective music"
+    },
+    {
+      "label": "reflective",
+      "prompt": "reflective music"
+    },
+    {
+      "label": "sentimental",
+      "prompt": "sentimental music"
+    },
+    {
+      "label": "tender",
+      "prompt": "tender music"
+    },
+    {
+      "label": "warm",
+      "prompt": "warm music"
+    },
+    {
+      "label": "sensual",
+      "prompt": "sensual music"
+    },
+    {
+      "label": "seductive",
+      "prompt": "seductive music"
+    },
+    {
+      "label": "groovy",
+      "prompt": "groovy music"
+    },
+    {
+      "label": "funky",
+      "prompt": "funky music"
+    },
+    {
+      "label": "chill",
+      "prompt": "chill music"
+    },
+    {
+      "label": "laid_back",
+      "prompt": "laid back music"
+    },
+    {
+      "label": "hypnotic",
+      "prompt": "hypnotic music"
+    },
+    {
+      "label": "ethereal",
+      "prompt": "ethereal music"
+    },
+    {
+      "label": "atmospheric",
+      "prompt": "atmospheric music"
+    },
+    {
+      "label": "spiritual",
+      "prompt": "spiritual music"
+    },
+    {
+      "label": "whimsical",
+      "prompt": "whimsical music"
+    },
+    {
+      "label": "quirky",
+      "prompt": "quirky music"
+    },
+    {
+      "label": "rebellious",
+      "prompt": "rebellious music"
+    },
+    {
+      "label": "powerful",
+      "prompt": "powerful music"
+    },
+    {
+      "label": "intense",
+      "prompt": "intense music"
+    },
+    {
+      "label": "gloomy",
+      "prompt": "gloomy music"
+    },
+    {
+      "label": "serene",
+      "prompt": "serene music"
+    }
+  ]
+}

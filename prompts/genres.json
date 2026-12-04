@@ -1,0 +1,381 @@
+{
+  "version": "1",
+  "labels": [
+    {
+      "label": "pop",
+      "prompt": "pop music"
+    },
+    {
+      "label": "synthpop",
+      "prompt": "synthpop music"
+    },
+    {
+      "label": "dream_pop",
+      "prompt": "dream pop music"
+    },
+    {
+      "label": "indie_pop",
+      "prompt": "indie pop music"
+    },
+    {
+      "label": "electropop",
+      "prompt": "electropop music"
+    },
+    {
+      "label": "k_pop",
+      "prompt": "k-pop music"
+    },
+    {
+      "label": "j_pop",
+      "prompt": "j-pop music"
+    },
+    {
+      "label": "dance_pop",
+      "prompt": "dance pop music"
+    },
+    {
+      "label": "rock",
+      "prompt": "rock music"
+    },
+    {
+      "label": "indie_rock",
+      "prompt": "indie rock music"
+    },
+    {
+      "label": "alternative_rock",
+      "prompt": "alternative rock music"
+    },
+    {
+      "label": "hard_rock",
+      "prompt": "hard rock music"
+    },
+    {
+      "label": "punk_rock",
+      "prompt": "punk rock music"
+    },
+    {
+      "label": "post_punk",
+      "prompt": "post-punk music"
+    },
+    {
+      "label": "shoegaze",
+      "prompt": "shoegaze music"
+    },
+    {
+      "label": "post_rock",
+      "prompt": "post-rock music"
+    },
+    {
+      "label": "psychedelic_rock",
+      "prompt": "psychedelic rock music"
+    },
+    {
+      "label": "progressive_rock",
+      "prompt": "progressive rock music"
+    },
+    {
+      "label": "grunge",
+      "prompt": "grunge music"
+    },
+    {
+      "label": "garage_rock",
+      "prompt": "garage rock music"
+    },
+    {
+      "label": "heavy_metal",
+      "prompt": "heavy metal music"
+    },
+    {
+      "label": "death_metal",
+      "prompt": "death metal music"
+    },
+    {
+      "label": "black_metal",
+      "prompt": "black metal music"
+    },
+    {
+      "label": "metalcore",
+      "prompt": "metalcore music"
+    },
+    {
+      "label": "hip_hop",
+      "prompt": "hip hop music"
+    },
+    {
+      "label": "trap",
+      "prompt": "trap music"
+    },
+    {
+      "label": "boom_bap",
+      "prompt": "boom bap hip hop music"
+    },
+    {
+      "label": "drill",
+      "prompt": "drill music"
+    },
+    {
+      "label": "lo_fi_hip_hop",
+      "prompt": "lo-fi hip hop music"
+    },
+    {
+      "label": "r_and_b",
+      "prompt": "r&b music"
+    },
+    {
+      "label": "contemporary_r_and_b",
+      "prompt": "contemporary r&b music"
+    },
+    {
+      "label": "soul",
+      "prompt": "soul music"
+    },
+    {
+      "label": "neo_soul",
+      "prompt": "neo soul music"
+    },
+    {
+      "label": "funk",
+      "prompt": "funk music"
+    },
+    {
+      "label": "disco",
+      "prompt": "disco music"
+    },
+    {
+      "label": "electronic",
+      "prompt": "electronic music"
+    },
+    {
+      "label": "house",
+      "prompt": "house music"
+    },
+    {
+      "label": "deep_house",
+      "prompt": "deep house music"
+    },
+    {
+      "label": "tech_house",
+      "prompt": "tech house music"
+    },
+    {
+      "label": "techno",
+      "prompt": "techno music"
+    },
+    {
+      "label": "minimal_techno",
+      "prompt": "minimal techno music"
+    },
+    {
+      "label": "trance",
+      "prompt": "trance music"
+    },
+    {
+      "label": "drum_and_bass",
+      "prompt": "drum and bass music"
+    },
+    {
+      "label": "dubstep",
+      "prompt": "dubstep music"
+    },
+    {
+      "label": "garage",
+      "prompt": "garage music"
+    },
+    {
+      "label": "uk_garage",
+      "prompt": "uk garage music"
+    },
+    {
+      "label": "breakbeat",
+      "prompt": "breakbeat music"
+    },
+    {
+      "label": "electro",
+      "prompt": "electro music"
+    },
+    {
+      "label": "idm",
+      "prompt": "idm music"
+    },
+    {
+      "label": "ambient",
+      "prompt": "ambient music"
+    },
+    {
+      "label": "downtempo",
+      "prompt": "downtempo electronic music"
+    },
+    {
+      "label": "chillout",
+      "prompt": "chillout music"
+    },
+    {
+      "label": "trip_hop",
+      "prompt": "trip hop music"
+    },
+    {
+      "label": "synthwave",
+      "prompt": "synthwave music"
+    },
+    {
+      "label": "edm",
+      "prompt": "edm music"
+    },
+    {
+      "label": "future_bass",
+      "prompt": "future bass music"
+    },
+    {
+      "label": "hardstyle",
+      "prompt": "hardstyle music"
+    },
+    {
+      "label": "jazz",
+      "prompt": "jazz music"
+    },
+    {
+      "label": "smooth_jazz",
+      "prompt": "smooth jazz music"
+    },
+    {
+      "label": "jazz_fusion",
+      "prompt": "jazz fusion music"
+    },
+    {
+      "label": "bebop",
+      "prompt": "bebop music"
+    },
+    {
+      "label": "swing",
+      "prompt": "swing music"
+    },
+    {
+      "label": "blues",
+      "prompt": "blues music"
+    },
+    {
+      "label": "blues_rock",
+      "prompt": "blues rock music"
+    },
+    {
+      "label": "country",
+      "prompt": "country music"
+    },
+    {
+      "label": "country_pop",
+      "prompt": "country pop music"
+    },
+    {
+      "label": "americana",
+      "prompt": "americana music"
+    },
+    {
+      "label": "bluegrass",
+      "prompt": "bluegrass music"
+    },
+    {
+      "label": "folk",
+      "prompt": "folk music"
+    },
+    {
+      "label": "indie_folk",
+      "prompt": "indie folk music"
+    },
+    {
+      "label": "singer_songwriter",
+      "prompt": "singer-songwriter music"
+    },
+    {
+      "label": "classical",
+      "prompt": "classical music"
+    },
+    {
+      "label": "orchestral",
+      "prompt": "orchestral music"
+    },
+    {
+      "label": "chamber_music",
+      "prompt": "chamber music"
+    },
+    {
+      "label": "piano_solo",
+      "prompt": "solo piano music"
+    },
+    {
+      "label": "film_score",
+      "prompt": "film score music"
+    },
+    {
+      "label": "modern_classical",
+      "prompt": "modern classical music"
+    },
+    {
+      "label": "reggae",
+      "prompt": "reggae music"
+    },
+    {
+      "label": "dancehall",
+      "prompt": "dancehall music"
+    },
+    {
+      "label": "reggaeton",
+      "prompt": "reggaeton music"
+    },
+    {
+      "label": "latin",
+      "prompt": "latin music"
+    },
+    {
+      "label": "latin_pop",
+      "prompt": "latin pop music"
+    },
+    {
+      "label": "salsa",
+      "prompt": "salsa music"
+    },
+    {
+      "label": "bossa_nova",
+      "prompt": "bossa nova music"
+    },
+    {
+      "label": "samba",
+      "prompt": "samba music"
+    },
+    {
+      "label": "afrobeats",
+      "prompt": "afrobeats music"
+    },
+    {
+      "label": "amapiano",
+      "prompt": "amapiano music"
+    },
+    {
+      "label": "world_music",
+      "prompt": "world music"
+    },
+    {
+      "label": "gospel",
+      "prompt": "gospel music"
+    },
+    {
+      "label": "new_age",
+      "prompt": "new age music"
+    },
+    {
+      "label": "experimental",
+      "prompt": "experimental music"
+    },
+    {
+      "label": "noise",
+      "prompt": "noise music"
+    },
+    {
+      "label": "children_music",
+      "prompt": "children's music"
+    },
+    {
+      "label": "musical_theatre",
+      "prompt": "musical theatre music"
+    }
+  ]
+}

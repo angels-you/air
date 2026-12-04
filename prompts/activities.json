@@ -1,0 +1,133 @@
+{
+  "version": "1",
+  "labels": [
+    {
+      "label": "workout",
+      "prompt": "music for workout"
+    },
+    {
+      "label": "running",
+      "prompt": "music for running"
+    },
+    {
+      "label": "dancing",
+      "prompt": "music for dancing"
+    },
+    {
+      "label": "party",
+      "prompt": "music for party"
+    },
+    {
+      "label": "club",
+      "prompt": "music for club"
+    },
+    {
+      "label": "night_drive",
+      "prompt": "music for night drive"
+    },
+    {
+      "label": "road_trip",
+      "prompt": "music for road trip"
+    },
+    {
+      "label": "commute",
+      "prompt": "music for commute"
+    },
+    {
+      "label": "studying",
+      "prompt": "music for studying"
+    },
+    {
+      "label": "focus",
+      "prompt": "music for focus"
+    },
+    {
+      "label": "work",
+      "prompt": "background music for work"
+    },
+    {
+      "label": "coding",
+      "prompt": "music for coding"
+    },
+    {
+      "label": "reading",
+      "prompt": "music for reading"
+    },
+    {
+      "label": "relax",
+      "prompt": "relaxing music"
+    },
+    {
+      "label": "chill",
+      "prompt": "chill background music"
+    },
+    {
+      "label": "sleep",
+      "prompt": "music for sleep"
+    },
+    {
+      "label": "meditation",
+      "prompt": "music for meditation"
+    },
+    {
+      "label": "yoga",
+      "prompt": "music for yoga"
+    },
+    {
+      "label": "cooking",
+      "prompt": "music for cooking"
+    },
+    {
+      "label": "dinner",
+      "prompt": "music for dinner"
+    },
+    {
+      "label": "morning_coffee",
+      "prompt": "music for morning coffee"
+    },
+    {
+      "label": "gaming",
+      "prompt": "music for gaming"
+    },
+    {
+      "label": "shopping",
+      "prompt": "music for shopping"
+    },
+    {
+      "label": "walking",
+      "prompt": "music for walking"
+    },
+    {
+      "label": "beach",
+      "prompt": "music for beach"
+    },
+    {
+      "label": "summer_party",
+      "prompt": "music for summer party"
+    },
+    {
+      "label": "romantic_evening",
+      "prompt": "music for romantic evening"
+    },
+    {
+      "label": "wedding",
+      "prompt": "music for wedding"
+    },
+    {
+      "label": "celebration",
+      "prompt": "music for celebration"
+    },
+    {
+      "label": "sad_moments",
+      "prompt": "music for sad moments"
+    },
+    {
+      "label": "rainy_day",
+      "prompt": "music for rainy day"
+    },
+    {
+      "label": "late_night",
+      "prompt": "music for late night"
+    }
+  ]
+}

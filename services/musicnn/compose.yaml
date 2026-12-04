@@ -1,0 +1,34 @@
+services:
+  musicnn:
+    build:
+      context: .
+    image: angelsyou/air-musicnn:${MUSICNN_IMAGE_TAG:-latest}
+    ports:
+      - "127.0.0.1:${MUSICNN_PORT:-8090}:8090"
+    environment:
+      MUSICNN_MODELS: ${MUSICNN_MODELS:-MSD_musicnn,MTT_musicnn}
+      MUSICNN_MAX_MB: ${MUSICNN_MAX_MB:-400}
+      MUSICNN_MAX_SECONDS: ${MUSICNN_MAX_SECONDS:-1800}
+      MUSICNN_QUEUE_SECONDS: ${MUSICNN_QUEUE_SECONDS:-120}
+      MUSICNN_THREADS: ${MUSICNN_THREADS:-4}
+      MUSICNN_BATCH: ${MUSICNN_BATCH:-8}
+      MUSICNN_TOKEN: ${MUSICNN_TOKEN:-}
+    restart: unless-stopped
+    read_only: true
+    # uploads are spooled here while they are decoded
+    tmpfs:
+      - /tmp:size=1g,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    init: true
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/healthz', timeout=4).read()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+    deploy:
+      resources:
+        limits:
+          memory: 3g
+          cpus: "4"

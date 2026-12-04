@@ -1,0 +1,59 @@
+// Package models holds the JSON models of AIR: the job that comes from
+// NATS, the report that goes back, and the normalized result of every
+// provider. Units are part of every field name or comment; an unknown
+// value is null, never 0.
+package models
+
+import (
+	"encoding/json"
+	"strings"
+)
+
+// Job is one analysis request (NATS_IN).
+type Job struct {
+	JobID      string  `json:"job_id"`
+	ID         int64   `json:"id"`
+	UID        int64   `json:"uid"`
+	URL        string  `json:"url"` // presigned: never logged, never sent to a provider
+	Ext        string  `json:"ext"`
+	MIME       string  `json:"mime"`
+	Size       int64   `json:"size"` // bytes, 0: unknown
+	Artist     string  `json:"artist"`
+	Title      string  `json:"title"`
+	Album      string  `json:"album"`
+	ISRC       string  `json:"isrc"`
+	Unreleased bool    `json:"unreleased"`
+	Created    int64   `json:"created"` // unix seconds
+	Options    Options `json:"options"`
+
+	// Technical are measurements made earlier by Bee for the same file;
+	// reused only when their sha256 matches the downloaded file
+	Technical *Technical `json:"technical,omitempty"`
+
+	Meta json.RawMessage `json:"meta,omitempty"` // echoed back as is
+}
+
+// UnmarshalJSON starts from the default options: a job without an
+// "options" key asks for everything, like one with "options":{}.
+func (a *Job) UnmarshalJSON(data []byte) error {
+	type plain Job
+
+	v := plain{Options: DefaultOptions()}
+	err := json.Unmarshal(data, &v)
+	if err != nil {
+		return err
+	}
+
+	*a = Job(v)
+	return nil
+}
+
+// Released is the opposite of Unreleased.
+func (a *Job) Released() bool {
+	return !a.Unreleased
+}
+
+// HasISRC reports a usable ISRC.
+func (a *Job) HasISRC() bool {
+	return len(strings.TrimSpace(a.ISRC)) == 12
+}

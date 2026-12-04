@@ -1,0 +1,46 @@
+services:
+  demucs:
+    build:
+      context: .
+      args:
+        TORCH_INDEX: ${TORCH_INDEX:-https://download.pytorch.org/whl/cpu}
+        DEMUCS_MODEL: ${DEMUCS_MODEL:-htdemucs}
+    image: angelsyou/air-demucs:${DEMUCS_IMAGE_TAG:-latest}
+    init: true
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${DEMUCS_PORT:-8080}:8080"
+    environment:
+      DEMUCS_MODEL: ${DEMUCS_MODEL:-htdemucs}
+      DEMUCS_DEVICE: ${DEMUCS_DEVICE:-cpu}
+      DEMUCS_THREADS: ${DEMUCS_THREADS:-4}
+      DEMUCS_SHIFTS: ${DEMUCS_SHIFTS:-0}
+      DEMUCS_OVERLAP: ${DEMUCS_OVERLAP:-0.25}
+      DEMUCS_BLOCK_SECONDS: ${DEMUCS_BLOCK_SECONDS:-60}
+      DEMUCS_MAX_UPLOAD_MB: ${DEMUCS_MAX_UPLOAD_MB:-512}
+      DEMUCS_MAX_SECONDS: ${DEMUCS_MAX_SECONDS:-1800}
+      DEMUCS_DECODE_TIMEOUT: ${DEMUCS_DECODE_TIMEOUT:-120}
+      DEMUCS_QUEUE_SECONDS: ${DEMUCS_QUEUE_SECONDS:-300}
+      DEMUCS_API_KEY: ${DEMUCS_API_KEY:-}
+      DEMUCS_WORK_DIR: /work
+    read_only: true
+    volumes:
+      # request files (decoded mix, stems, archive): on disk, not in memory; emptied at startup
+      - work:/work
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/readyz', timeout=4).close()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+    deploy:
+      resources:
+        limits:
+          memory: ${DEMUCS_MEMORY:-4g}
+volumes:
+  work:

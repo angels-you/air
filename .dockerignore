@@ -1,0 +1,28 @@
+# hidden files and folders: git, editors, environments (cmd/.env*)
+.*
+**/.*
+*.md
+**/*.env
+**/*.pem
+**/*.key
+**/*.p12
+**/*.creds
+**/*.crt
+cmd/*.sh
+cmd/*.md
+docker-compose*.yml
+Makefile
+air
+tmp/
+out/
+dist/
+# private tracks and fixtures
+tests/
+# the model services have their own images: air compiles only their Go clients
+services/*/*
+!services/*/client
+**/__pycache__
+**/*.pyc
+**/*.test
+**/*.out
+**/*.log

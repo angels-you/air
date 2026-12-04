@@ -1,0 +1,225 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "version": "1.0.0",
+  "title": "AIR report (NATS_OUT)",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "job_id",
+    "id",
+    "uid",
+    "status",
+    "profile",
+    "kind",
+    "created",
+    "started",
+    "finished",
+    "elapsed_ms",
+    "technical",
+    "music",
+    "summary",
+    "lyrics",
+    "structure",
+    "highlights",
+    "similar_artists",
+    "similar_tracks",
+    "embeddings",
+    "fingerprints",
+    "recognition",
+    "metadata",
+    "provenance",
+    "providers",
+    "cost",
+    "usage",
+    "warnings",
+    "errors"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "job_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "id": {
+      "type": "integer"
+    },
+    "uid": {
+      "type": "integer"
+    },
+    "status": {
+      "enum": [
+        "complete",
+        "partial",
+        "failed",
+        "cancelled"
+      ]
+    },
+    "profile": {
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "music_report",
+        "technical_analysis"
+      ]
+    },
+    "created": {
+      "type": "integer"
+    },
+    "started": {
+      "type": "integer"
+    },
+    "finished": {
+      "type": "integer"
+    },
+    "elapsed_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "technical": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "music": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "summary": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "lyrics": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "recognition": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "metadata": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "structure": {
+      "type": "array"
+    },
+    "highlights": {
+      "type": "array"
+    },
+    "similar_artists": {
+      "type": "array"
+    },
+    "similar_tracks": {
+      "type": "array"
+    },
+    "fingerprints": {
+      "type": "array"
+    },
+    "embeddings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "type",
+          "provider",
+          "model",
+          "dimensions",
+          "vector"
+        ],
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "dimensions": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "vector": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        }
+      }
+    },
+    "provenance": {
+      "type": "object"
+    },
+    "providers": {
+      "type": "object"
+    },
+    "cost": {
+      "type": "object",
+      "required": [
+        "currency",
+        "estimated",
+        "total",
+        "providers"
+      ],
+      "properties": {
+        "currency": {
+          "const": "USD"
+        },
+        "estimated": {
+          "type": "boolean"
+        },
+        "total": {
+          "type": "number",
+          "minimum": 0
+        },
+        "providers": {
+          "type": "object"
+        }
+      }
+    },
+    "usage": {
+      "type": "object"
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "errors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ]
+      }
+    },
+    "object": {
+      "type": "object",
+      "required": [
+        "bucket",
+        "name",
+        "size",
+        "sha256"
+      ]
+    }
+  }
+}

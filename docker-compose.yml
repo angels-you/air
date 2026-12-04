@@ -1,0 +1,307 @@
+# AIR: nats (JetStream), air (Go service) and the local model services (services/).
+#   cp cmd/.env.example cmd/.env    then set OPENAI_API_KEY, ALLOWED_INPUT_HOSTS ...
+#   docker compose up -d nats air
+#   docker compose --profile models up -d                      with every local model service
+#   docker compose --profile models up -d air-librosa air-clap  with some of them
+#   docker compose --profile weights run --rm essentia-weights  once: the essentia weights (muq-weights: muq)
+#
+# air runs without the model services: their models are then reported unavailable.
+# Settings: cmd/.env, with cmd/.env.common and cmd/.env.providers when they exist
+# (the later file wins). Secrets: there, or Docker secrets mounted as files with
+# KEY_FILE=/run/secrets/key.
+
+name: air
+
+services:
+  nats:
+    image: nats:2.11-alpine
+    command: ["-js", "-sd", "/data", "-m", "8222"]
+    volumes:
+      - nats-data:/data
+    ports:
+      - "4222:4222"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8222/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  air:
+    image: angelsyou/air:${AIR_VERSION:-latest}
+    build:
+      context: .
+      dockerfile: cmd/Dockerfile
+    env_file:
+      - path: cmd/.env.common
+        required: false
+      - path: cmd/.env.providers
+        required: false
+      - path: cmd/.env
+        required: false
+    environment:
+      NATS_URL: nats://nats:4222
+      TEMP_DIR: /tmp/reporter
+    volumes:
+      - reporter-tmp:/tmp/reporter
+      # your approved policy and prices (see PROVIDERS.md):
+      # - ./config:/etc/reporter/config:ro
+    ports:
+      - "8080:8080"
+      # the check page, when PORT=11000 is set in cmd/.env (with PASS)
+      - "11000:11000"
+    depends_on:
+      nats:
+        condition: service_healthy
+    stop_grace_period: 75s
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: ["ALL"]
+    deploy:
+      resources:
+        limits:
+          memory: 2g
+
+  # --- local model services: one container per model (services/<name>) ---
+  # Reached by air on the compose network as http://air-<name>:<port>, the
+  # defaults of <NAME>_URL. Weights are inside the images, except essentia
+  # and muq (volumes, see the weights profile). Start only what you enable:
+  #   docker compose --profile models up -d air-librosa air-clap air-whisper
+
+  air-librosa:
+    profiles: ["models"]
+    image: angelsyou/air-librosa:${AIR_SERVICES_VERSION:-latest}
+    build: services/librosa
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:size=1g,mode=1777
+    deploy:
+      resources:
+        limits:
+          memory: 2g
+
+  air-clap:
+    profiles: ["models"]
+    image: angelsyou/air-clap:${AIR_SERVICES_VERSION:-latest}
+    build: services/clap
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:size=1g,mode=1777
+    deploy:
+      resources:
+        limits:
+          memory: 6g
+
+  air-demucs:
+    profiles: ["models"]
+    image: angelsyou/air-demucs:${AIR_SERVICES_VERSION:-latest}
+    build: services/demucs
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    environment:
+      DEMUCS_WORK_DIR: /work
+    volumes:
+      - demucs-work:/work
+    deploy:
+      resources:
+        limits:
+          memory: 4g
+
+  air-whisper:
+    profiles: ["models"]
+    image: angelsyou/air-whisper:${AIR_SERVICES_VERSION:-latest}
+    build: services/whisper
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:size=1g
+    environment:
+      ORT_DISABLE_TELEMETRY: "1"
+      HF_HUB_DISABLE_TELEMETRY: "1"
+    deploy:
+      resources:
+        limits:
+          memory: 4g
+
+  air-essentia:
+    profiles: ["models"]
+    image: angelsyou/air-essentia:${AIR_SERVICES_VERSION:-latest}
+    build: services/essentia
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:size=1536m,mode=1777
+    # wheels of essentia-tensorflow exist for linux/amd64 only
+    platform: linux/amd64
+    environment:
+      ESSENTIA_MODELS_DIR: /models/essentia
+    volumes:
+      - essentia-models:/models:ro
+    deploy:
+      resources:
+        limits:
+          memory: 4g
+
+  air-allinone:
+    profiles: ["models"]
+    image: angelsyou/air-allinone:${AIR_SERVICES_VERSION:-latest}
+    build: services/allinone
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:size=256m
+      - /work:size=2g,uid=10001,gid=10001,mode=0700
+    environment:
+      # memory grows with the track: about 0.6 GB + 11 MB per second
+      ALLINONE_MAX_SECONDS: ${ALLINONE_MAX_SECONDS:-600}
+    deploy:
+      resources:
+        limits:
+          memory: 8g
+
+  air-musicnn:
+    profiles: ["models"]
+    image: angelsyou/air-musicnn:${AIR_SERVICES_VERSION:-latest}
+    build: services/musicnn
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:size=1g,mode=1777
+    deploy:
+      resources:
+        limits:
+          memory: 3g
+
+  air-mert:
+    profiles: ["models"]
+    image: angelsyou/air-mert:${AIR_SERVICES_VERSION:-latest}
+    build: services/mert
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:size=1g
+    deploy:
+      resources:
+        limits:
+          memory: 4g
+
+  air-muq:
+    profiles: ["models"]
+    image: angelsyou/air-muq:${AIR_SERVICES_VERSION:-latest}
+    build: services/muq
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:size=1g,mode=1777
+    volumes:
+      - muq-models:/models/muq:ro
+    deploy:
+      resources:
+        limits:
+          memory: 8g
+
+  air-panns:
+    profiles: ["models"]
+    image: angelsyou/air-panns:${AIR_SERVICES_VERSION:-latest}
+    build: services/panns
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+    env_file: services/panns/.env.example
+    deploy:
+      resources:
+        limits:
+          memory: 4g
+
+  air-basicpitch:
+    profiles: ["models"]
+    image: angelsyou/air-basicpitch:${AIR_SERVICES_VERSION:-latest}
+    build: services/basicpitch
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:size=1g,mode=1777
+    environment:
+      ORT_DISABLE_TELEMETRY: "1"
+    deploy:
+      resources:
+        limits:
+          memory: 3g
+
+  # one-off weight downloads: docker compose --profile weights run --rm essentia-weights
+  essentia-weights:
+    profiles: ["weights"]
+    image: angelsyou/air-essentia:${AIR_SERVICES_VERSION:-latest}
+    platform: linux/amd64
+    entrypoint: ["python", "download.py"]
+    environment:
+      ESSENTIA_MODELS_DIR: /models/essentia
+    volumes:
+      - essentia-models:/models
+
+  muq-weights:
+    profiles: ["weights"]
+    image: angelsyou/air-muq:${AIR_SERVICES_VERSION:-latest}
+    command: ["python", "-m", "app.download"]
+    environment:
+      HF_HUB_OFFLINE: "0"
+    volumes:
+      - muq-models:/models/muq
+
+volumes:
+  nats-data:
+  reporter-tmp:
+  demucs-work:
+  essentia-models:
+  muq-models:

@@ -1,0 +1,45 @@
+{
+  "version": "1",
+  "labels": [
+    {
+      "label": "1950s",
+      "prompt": "1950s music"
+    },
+    {
+      "label": "1960s",
+      "prompt": "1960s music"
+    },
+    {
+      "label": "1970s",
+      "prompt": "1970s music"
+    },
+    {
+      "label": "1980s",
+      "prompt": "1980s music"
+    },
+    {
+      "label": "1990s",
+      "prompt": "1990s music"
+    },
+    {
+      "label": "2000s",
+      "prompt": "2000s music"
+    },
+    {
+      "label": "2010s",
+      "prompt": "2010s music"
+    },
+    {
+      "label": "2020s",
+      "prompt": "2020s modern music"
+    },
+    {
+      "label": "retro",
+      "prompt": "retro vintage sounding music"
+    },
+    {
+      "label": "futuristic",
+      "prompt": "futuristic sounding music"
+    }
+  ]
+}

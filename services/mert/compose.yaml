@@ -1,0 +1,33 @@
+services:
+  mert:
+    image: angelsyou/air-mert:${MERT_TAG:-latest}
+    build:
+      context: .
+      args:
+        MERT_MODEL: ${MERT_MODEL:-m-a-p/MERT-v1-95M}
+        MERT_REVISION: ${MERT_REVISION:-12af15fef9d0ac838c3f475bfbbf26d2060dd4f5}
+        TORCH_INDEX: ${TORCH_INDEX:-https://download.pytorch.org/whl/cpu}
+    ports:
+      - "127.0.0.1:${MERT_PORT:-8080}:8080"
+    environment:
+      MERT_DEVICE: ${MERT_DEVICE:-cpu}
+      MERT_THREADS: ${MERT_THREADS:-4}
+      MERT_BATCH: ${MERT_BATCH:-4}
+      MERT_WINDOW_SECONDS: ${MERT_WINDOW_SECONDS:-5}
+      MERT_MAX_SEGMENTS: ${MERT_MAX_SEGMENTS:-64}
+      MERT_MAX_QUEUE: ${MERT_MAX_QUEUE:-2}
+      MERT_SILENCE_DBFS: ${MERT_SILENCE_DBFS:--60}
+      MERT_MAX_SECONDS: ${MERT_MAX_SECONDS:-1800}
+      MERT_MAX_UPLOAD_MB: ${MERT_MAX_UPLOAD_MB:-200}
+      MERT_DECODE_TIMEOUT: ${MERT_DECODE_TIMEOUT:-120}
+      MERT_TRUST_UNREVIEWED: ${MERT_TRUST_UNREVIEWED:-false}
+      MERT_API_KEY: ${MERT_API_KEY:-}
+    # uploads are written to /tmp for the time of one request
+    tmpfs:
+      - /tmp:size=1g
+    read_only: true
+    restart: unless-stopped
+    init: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: ${MERT_MEMORY:-4g}

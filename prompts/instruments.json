@@ -1,0 +1,217 @@
+{
+  "version": "1",
+  "labels": [
+    {
+      "label": "acoustic_guitar",
+      "prompt": "acoustic guitar"
+    },
+    {
+      "label": "electric_guitar",
+      "prompt": "electric guitar"
+    },
+    {
+      "label": "distorted_guitar",
+      "prompt": "distorted electric guitar"
+    },
+    {
+      "label": "bass_guitar",
+      "prompt": "bass guitar"
+    },
+    {
+      "label": "synth_bass",
+      "prompt": "synth bass"
+    },
+    {
+      "label": "upright_bass",
+      "prompt": "upright double bass"
+    },
+    {
+      "label": "piano",
+      "prompt": "piano"
+    },
+    {
+      "label": "electric_piano",
+      "prompt": "electric piano"
+    },
+    {
+      "label": "organ",
+      "prompt": "organ"
+    },
+    {
+      "label": "synthesizer",
+      "prompt": "synthesizer"
+    },
+    {
+      "label": "synth_pad",
+      "prompt": "synth pad"
+    },
+    {
+      "label": "synth_lead",
+      "prompt": "synth lead"
+    },
+    {
+      "label": "arpeggiator",
+      "prompt": "arpeggiated synthesizer"
+    },
+    {
+      "label": "drum_kit",
+      "prompt": "acoustic drum kit"
+    },
+    {
+      "label": "drum_machine",
+      "prompt": "drum machine"
+    },
+    {
+      "label": "808",
+      "prompt": "808 bass and drums"
+    },
+    {
+      "label": "hi_hats",
+      "prompt": "hi-hats"
+    },
+    {
+      "label": "snare",
+      "prompt": "snare drum"
+    },
+    {
+      "label": "kick_drum",
+      "prompt": "kick drum"
+    },
+    {
+      "label": "percussion",
+      "prompt": "percussion"
+    },
+    {
+      "label": "hand_claps",
+      "prompt": "hand claps"
+    },
+    {
+      "label": "congas",
+      "prompt": "congas"
+    },
+    {
+      "label": "tambourine",
+      "prompt": "tambourine"
+    },
+    {
+      "label": "strings",
+      "prompt": "string section"
+    },
+    {
+      "label": "violin",
+      "prompt": "violin"
+    },
+    {
+      "label": "viola",
+      "prompt": "viola"
+    },
+    {
+      "label": "cello",
+      "prompt": "cello"
+    },
+    {
+      "label": "harp",
+      "prompt": "harp"
+    },
+    {
+      "label": "orchestra",
+      "prompt": "full orchestra"
+    },
+    {
+      "label": "brass",
+      "prompt": "brass section"
+    },
+    {
+      "label": "trumpet",
+      "prompt": "trumpet"
+    },
+    {
+      "label": "trombone",
+      "prompt": "trombone"
+    },
+    {
+      "label": "french_horn",
+      "prompt": "french horn"
+    },
+    {
+      "label": "saxophone",
+      "prompt": "saxophone"
+    },
+    {
+      "label": "flute",
+      "prompt": "flute"
+    },
+    {
+      "label": "clarinet",
+      "prompt": "clarinet"
+    },
+    {
+      "label": "woodwinds",
+      "prompt": "woodwinds"
+    },
+    {
+      "label": "banjo",
+      "prompt": "banjo"
+    },
+    {
+      "label": "mandolin",
+      "prompt": "mandolin"
+    },
+    {
+      "label": "ukulele",
+      "prompt": "ukulele"
+    },
+    {
+      "label": "harmonica",
+      "prompt": "harmonica"
+    },
+    {
+      "label": "accordion",
+      "prompt": "accordion"
+    },
+    {
+      "label": "sitar",
+      "prompt": "sitar"
+    },
+    {
+      "label": "steel_drums",
+      "prompt": "steel drums"
+    },
+    {
+      "label": "vibraphone",
+      "prompt": "vibraphone"
+    },
+    {
+      "label": "marimba",
+      "prompt": "marimba"
+    },
+    {
+      "label": "glockenspiel",
+      "prompt": "glockenspiel"
+    },
+    {
+      "label": "bells",
+      "prompt": "bells"
+    },
+    {
+      "label": "choir",
+      "prompt": "choir"
+    },
+    {
+      "label": "samples",
+      "prompt": "vocal chops and samples"
+    },
+    {
+      "label": "turntables",
+      "prompt": "turntable scratching"
+    },
+    {
+      "label": "field_recordings",
+      "prompt": "field recordings"
+    },
+    {
+      "label": "sound_effects",
+      "prompt": "sound effects"
+    }
+  ]
+}

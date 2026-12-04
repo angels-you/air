@@ -1,0 +1,154 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "version": "1.0.0",
+  "type": "object",
+  "properties": {
+    "description": {
+      "type": "string",
+      "description": "What is heard in the clip."
+    },
+    "genres": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Normalized snake_case English tags."
+    },
+    "subgenres": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Normalized snake_case English tags."
+    },
+    "moods": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Normalized snake_case English tags."
+    },
+    "instruments": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Normalized snake_case English tags."
+    },
+    "vocals": {
+      "type": "object",
+      "properties": {
+        "present": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "descriptors": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Acoustic descriptors only; never gender or identity."
+        },
+        "languages": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "ISO 639-1 codes."
+        }
+      },
+      "required": [
+        "present",
+        "descriptors",
+        "languages"
+      ],
+      "additionalProperties": false
+    },
+    "arrangement": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Normalized snake_case English tags."
+    },
+    "production": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Normalized snake_case English tags."
+    },
+    "style": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Normalized snake_case English tags."
+    },
+    "influences": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Hypotheses only."
+    },
+    "energy_level": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        null
+      ]
+    },
+    "uncertainties": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "lyrics_heard": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Words clearly heard; null when none. Never guess missing words."
+    },
+    "lyrics_language": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "ISO 639-1 code or null."
+    },
+    "instrumental": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "description",
+    "genres",
+    "subgenres",
+    "moods",
+    "instruments",
+    "vocals",
+    "arrangement",
+    "production",
+    "style",
+    "influences",
+    "energy_level",
+    "uncertainties",
+    "lyrics_heard",
+    "lyrics_language",
+    "instrumental"
+  ],
+  "additionalProperties": false
+}

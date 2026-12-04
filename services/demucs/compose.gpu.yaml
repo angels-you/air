@@ -1,0 +1,14 @@
+# NVIDIA GPU (linux/amd64): docker compose -f compose.yaml -f compose.gpu.yaml up -d --build
+# torch 2.7.1 with CUDA 12.8: the first wheels that know the RTX 50 / RTX PRO
+# Blackwell cards. The host needs the NVIDIA driver (570 or newer for
+# Blackwell) and nvidia-container-toolkit. Not run on a GPU by the authors.
+services:
+  demucs:
+    image: angelsyou/air-demucs:${VERSION:-latest}-gpu
+    build:
+      args:
+        TORCH_VERSION: 2.7.1
+        TORCH_INDEX: https://download.pytorch.org/whl/cu128
+    environment:
+      DEMUCS_DEVICE: cuda
+    gpus: all

@@ -1,0 +1,7 @@
+numpy==1.26.4
+librosa==0.10.2.post1
+torchlibrosa==0.1.0
+matplotlib==3.9.4
+panns-inference==0.1.1
+fastapi==0.115.12
+uvicorn==0.34.3

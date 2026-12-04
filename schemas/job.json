@@ -1,0 +1,143 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "version": "1.0.0",
+  "title": "AIR job (NATS_IN)",
+  "type": "object",
+  "required": [
+    "job_id",
+    "url"
+  ],
+  "properties": {
+    "job_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "id": {
+      "type": "integer"
+    },
+    "uid": {
+      "type": "integer"
+    },
+    "url": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^https?://"
+    },
+    "ext": {
+      "type": "string"
+    },
+    "mime": {
+      "type": "string"
+    },
+    "size": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "artist": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    },
+    "album": {
+      "type": "string"
+    },
+    "isrc": {
+      "type": "string"
+    },
+    "unreleased": {
+      "type": "boolean"
+    },
+    "created": {
+      "type": "integer"
+    },
+    "options": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "profile": {
+          "type": "string",
+          "enum": [
+            "",
+            "technical",
+            "local",
+            "basic",
+            "standard",
+            "advanced",
+            "full",
+            "custom"
+          ]
+        },
+        "providers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 64
+        },
+        "exclude": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 64
+        },
+        "technical": {
+          "type": "boolean"
+        },
+        "summary": {
+          "type": "boolean"
+        },
+        "lyrics": {
+          "type": "boolean"
+        },
+        "structure": {
+          "type": "boolean"
+        },
+        "similar_artists": {
+          "type": "boolean"
+        },
+        "similar_tracks": {
+          "type": "boolean"
+        },
+        "audio_embeddings": {
+          "type": "boolean"
+        },
+        "text_embeddings": {
+          "type": "boolean"
+        },
+        "fingerprint": {
+          "type": "boolean"
+        },
+        "raw": {
+          "type": "boolean"
+        },
+        "translate": {
+          "type": "boolean"
+        },
+        "max_cost": {
+          "type": "number",
+          "minimum": 0
+        },
+        "language": {
+          "type": "string",
+          "maxLength": 8
+        }
+      }
+    },
+    "technical": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "Measurements of Bee for the same file; reused only when sha256 matches."
+    },
+    "meta": {
+      "type": [
+        "object",
+        "null"
+      ]
+    }
+  }
+}

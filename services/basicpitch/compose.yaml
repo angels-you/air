@@ -1,0 +1,26 @@
+services:
+  air-basicpitch:
+    build: .
+    image: angelsyou/air-basicpitch:${BASICPITCH_VERSION:-latest}
+    ports:
+      - "127.0.0.1:${BASICPITCH_PORT:-18111}:8080"
+    environment:
+      ORT_DISABLE_TELEMETRY: "1"
+      BASICPITCH_THREADS: ${BASICPITCH_THREADS:-4}
+      BASICPITCH_BATCH: ${BASICPITCH_BATCH:-16}
+      BASICPITCH_MAX_UPLOAD_MB: ${BASICPITCH_MAX_UPLOAD_MB:-200}
+      BASICPITCH_MAX_AUDIO_SECONDS: ${BASICPITCH_MAX_AUDIO_SECONDS:-1800}
+      BASICPITCH_DECODE_TIMEOUT: ${BASICPITCH_DECODE_TIMEOUT:-120}
+      BASICPITCH_QUEUE_TIMEOUT: ${BASICPITCH_QUEUE_TIMEOUT:-300}
+      BASICPITCH_UPLOAD_TIMEOUT: ${BASICPITCH_UPLOAD_TIMEOUT:-120}
+      BASICPITCH_API_KEY: ${BASICPITCH_API_KEY:-}
+    init: true
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:size=1073741824,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    mem_limit: 3g
+    cpus: 4

@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>AIR</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="app.css">
+<script src="app.js" defer></script>
+</head>
+<body class="idle">
+
+<header id="top">
+  <a id="home" href="#">AIR</a>
+  <span id="env"></span>
+  <span id="spacer"></span>
+  <label id="profile-box" hidden>profile
+    <select id="profile" aria-label="profile"></select>
+  </label>
+  <a id="history-link" href="#" hidden>history</a>
+  <a id="logout" href="#" hidden>log out</a>
+</header>
+
+<main>
+  <section id="start">
+    <button id="hint" type="button">Upload or Drag &amp; Drop Track</button>
+    <div id="providers-line"></div>
+    <div id="error"></div>
+  </section>
+
+  <section id="work" hidden>
+    <div id="work-name"></div>
+    <div id="work-stage">uploading…</div>
+    <div id="bar"><div id="fill"></div></div>
+    <div id="work-count"></div>
+    <a id="cancel" href="#">cancel</a>
+  </section>
+
+  <section id="report" hidden></section>
+
+  <div id="queue"></div>
+</main>
+
+<form id="login" hidden>
+  <div id="login-title">AIR</div>
+  <input id="password" type="password" placeholder="password" autocomplete="current-password" aria-label="password">
+  <div id="login-error"></div>
+</form>
+
+<section id="panel" hidden>
+  <div id="panel-head">
+    <span id="panel-title">details</span>
+    <span id="panel-actions">
+      <a id="copy" href="#">copy</a>
+      <a id="download" href="#">download</a>
+      <a id="close" href="#">close</a>
+    </span>
+  </div>
+  <pre id="json"></pre>
+  <ul id="history"></ul>
+</section>
+
+<input id="file" type="file" accept="audio/*,video/mp4,.mp3,.wav,.flac,.m4a,.aac,.ogg,.oga,.opus,.aif,.aiff,.wma,.mp4,.alac" multiple hidden>
+<div id="drop" hidden>Drop to analyze</div>
+
+</body>
+</html>
