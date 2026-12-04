@@ -26,3 +26,6 @@ services/*/*
 **/*.test
 **/*.out
 **/*.log
+
+# the logo of the readme
+images
