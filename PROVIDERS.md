@@ -6,60 +6,29 @@ A provider runs for a job only when all of these hold, in this order:
 
 1. **The environment enables it**: `<NAME>_ENABLED=true`. Every provider except ffmpeg, chromaprint, librosa, the OpenAI summary and OpenAI embeddings is off by default.
 2. **`Check()` passes**: the keys, model and endpoint are set, and the local model service answers. A failed check makes the provider `unavailable`.
-3. **The policy record in `config/providers.json` allows it.** Every check below is skipped or refused, and AIR never assumes a flag:
+3. **The profile or `options.providers` includes it**, the job's capability flags want it, and `options.exclude` does not name it.
+4. **The budget allows it**: its estimated cost fits the job budget, and in strict mode its price is in `config/pricing.json`.
 
-   | Check | Result when it fails |
-   |---|---|
-   | `enabled: true` | refused: `disabled` |
-   | The adapter is verified, or `ALLOW_UNVERIFIED_PROVIDERS=true` | refused: `integration_unverified` |
-   | With `COMMERCIAL_MODE=true`: `commercial_allowed: true` and a `verified_at` date | skipped |
-   | Audio or data leaves Music Angels and `NO_TRAINING_REQUIRED=true`: `no_training: true` | skipped |
-   | The job has `unreleased: true` and the provider receives audio: `unreleased_allowed: true` | skipped |
-4. **The profile or `options.providers` includes it**, the job's capability flags want it, and `options.exclude` does not name it.
-5. **The budget allows it**: its estimated cost fits the job budget, and in strict mode its price is in `config/pricing.json`.
-
-Raw provider answers go into a report only when the job sets `options.raw`, `RAW_RESULTS=true` and the provider's `raw_allowed: true`.
-
-## Approving a provider
-
-Before you approve a provider, read its current terms. Then edit `config/providers.json` (mounted at `/etc/reporter/config/providers.json` in the image) and set the fields:
-
-```json
-"gemini": {
-  "enabled": true,
-  "commercial_allowed": true,
-  "no_training": true,
-  "unreleased_allowed": false,
-  "retention_days": 55,
-  "remote_deletion_supported": false,
-  "raw_allowed": false,
-  "license": "",
-  "terms_url": "https://ai.google.dev/gemini-api/terms",
-  "verified_at": "2026-12-03",
-  "verified_by": "name of the reviewer",
-  "notes": "paid tier only: prompts not used for product improvement"
-}
-```
-
-The values above illustrate the format only; set them from what you verified. Check all of these:
+There is no approval list: a provider you enable runs. AIR does not check a provider's terms, so before you enable one that receives audio or data, read them yourself:
 
 - the licence of the source code;
 - the licence of the model, and separately the licence of the weights or checkpoint;
 - commercial use;
-- how long audio and derived data are kept;
-- remote deletion;
+- training on the data you send;
+- whether unreleased music may be sent;
+- how long audio and derived data are kept, and remote deletion;
 - the right to store and use the analysis results.
 
 Deleting a remote file is not proof that no derived data is kept.
 
-**Shipped defaults.** ffmpeg, chromaprint and librosa ship approved. They run locally, no data leaves, and only their code licence matters. Check the licences of your builds before production. Everything else ships with `enabled: false` and no verification.
+Raw provider answers go into a report only when the job sets `options.raw` and `RAW_RESULTS=true`.
 
 ## State of every provider
 
 Status key:
 
 - **ready**: implemented against official documentation, or a local tool AIR controls.
-- **unverified**: implemented from public documentation summaries but not yet checked against a live answer. It runs only with `ALLOW_UNVERIFIED_PROVIDERS=true`.
+- **unverified**: implemented from public documentation summaries but not yet checked against a live answer. It runs like any other enabled provider; treat its results with care.
 - **unavailable**: always returns `unavailable` because the documentation is not public. These adapters are placeholders, not integrations.
 
 | Provider | Status | Kind | Sends | Capabilities | Notes |
@@ -82,12 +51,12 @@ Status key:
 | `openai_embeddings` | ready | api | data | text embedding | Description, mood, search text and lyrics in one request; `dimensions` only for `text-embedding-3*`; vectors checked for length, NaN and Infinity |
 | `openai_transcribe` | ready | api | audio | lyrics | Audio Transcriptions API. `gpt-transcribe` returns text and languages; `whisper-1` adds segments (`verbose_json`). Input is the vocals stem when Demucs ran. |
 | `openai_audio` | ready | api | audio (clip ≤ `OPENAI_AUDIO_MAX_DURATION`) | genre, mood, instruments, vocals, description | Chat Completions with `input_audio` (wav/mp3). The Responses API takes no audio input. The answer is validated against `schemas/audio_analysis.json`. Never used for measurements. |
-| `gemini` | unverified | api | audio clip | genre, mood, instruments, vocals, description, lyrics | `generateContent` with inline audio and `responseJsonSchema`. Only paid-tier keys keep prompts out of Google's product improvement, so record that in the policy. |
+| `gemini` | unverified | api | audio clip | genre, mood, instruments, vocals, description, lyrics | `generateContent` with inline audio and `responseJsonSchema`. Only paid-tier keys keep prompts out of Google's product improvement, so use a paid-tier key. |
 | `qwen` | unverified | api | audio clip | genre, mood, instruments, vocals, description | Alibaba Model Studio, OpenAI-compatible mode, streaming |
 | `reccobeats` | unverified | api | 30 s mp3 clip | tempo, mood | `POST /v1/analysis/audio-features`. The API analyzes 30 s, so the report records the window. |
 | `musicbrainz` | unverified | api (free) | metadata | metadata | ISRC lookup, else a scored search (≥ 90). 1 request/s; needs `MUSICBRAINZ_CONTACT` in the User-Agent. |
 | `lastfm` | unverified | api (free) | metadata | similar artists, similar tracks, genre | `artist.getsimilar`, `track.getsimilar`, `track.gettoptags`. Non-commercial terms unless you have an agreement. |
-| `audd` | unverified | api | 20 s clip | recognition | Released music only; unreleased jobs need `unreleased_allowed` |
+| `audd` | unverified | api | 20 s clip | recognition | Meant for released music: a clip of the track is uploaded |
 | `acrcloud` | unverified | api | 12 s clip | recognition | Identification API (HMAC-SHA1 signature) |
 | `cyanite` | unavailable | api | — | genre, mood, instruments, tempo, similar | The adapter is not written; the docs need an account. Planned as async (`providers.Async`). |
 | `bridge` | unavailable | api | — | genre, mood | No public API documentation |
@@ -112,4 +81,4 @@ All eleven ran on real tracks, natively and in Docker (linux/arm64; Essentia as 
    - `Submit`, `Poll`, `Cancel` and `PollInterval` make the provider async: the external id is kept in KV and resumed after a crash.
 3. Use `providers.Client` for HTTP. It brings rate limits, retries with jitter, `Retry-After`, and no retry of an ambiguous billable call. Get audio from `req.Prep.Get(ctx, spec)`, which makes each file once and shares it. Never read `req.Job.URL`.
 4. Map the answer to `models.ProviderResult`: `Features` for scalars, `Out` for typed blocks, `Usage` for pricing. Mark similarity entries with their real `method`. Never invent scores, ids or fields.
-5. Add the config to `internal/config`, a line to `cmd/.env.example`, a policy record to `config/providers.json` (disabled), a price entry to `config/pricing.json` (null), the provider to any profiles that need it, and a mock HTTP test.
+5. Add the config to `internal/config`, a line to `cmd/.env.example`, a price entry to `config/pricing.json` (null), the provider to any profiles that need it, and a mock HTTP test.

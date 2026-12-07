@@ -120,5 +120,5 @@ AIR calls the service through `internal/providers/local/musicnn.go` (`MUSICNN_EN
 ## Licences
 
 - Code and the checkpoints shipped in the repository and in the PyPI wheel: ISC (`LICENSE.md` of jordipons/musicnn, "Copyright (c) Music Technology Group, Universitat Pompeu Fabra 2019"). The repository has no separate licence for the weights.
-- The weights were trained on MagnaTagATune and on the Million Song Dataset with last.fm tags. These datasets have their own terms (research oriented; check the licence of the MagnaTagATune audio and of the last.fm tags). Whether that limits commercial use of the trained weights is a legal question the ISC text does not answer: an administrator decides before `commercial_allowed` is set in `config/providers.json`.
+- The weights were trained on MagnaTagATune and on the Million Song Dataset with last.fm tags. These datasets have their own terms (research oriented; check the licence of the MagnaTagATune audio and of the last.fm tags). Whether that limits commercial use of the trained weights is a legal question the ISC text does not answer: an administrator decides before `MUSICNN_ENABLED=true` in a commercial service.
 - TensorFlow: Apache-2.0. librosa: ISC. ffmpeg of Debian: GPL build, used as a separate program.

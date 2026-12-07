@@ -65,10 +65,9 @@ type Config struct {
 	TempDir    string        `env:"TEMP_DIR"`
 	ModelsDir  string        `env:"MODELS_DIR"`
 	TempTTL    time.Duration `env:"TEMP_TTL"`
-	ConfigDir  string        `env:"CONFIG_DIR"`       // profiles.json, providers.json, pricing.json
-	PolicyFile string        `env:"PROVIDERS_POLICY"` // the provider policy in CONFIG_DIR: providers.json, providers.dev.json
-	PromptsDir string        `env:"PROMPTS_DIR"`      // music_reporter.md, audio_analysis.md
-	SchemasDir string        `env:"SCHEMAS_DIR"`      // *.json schemas
+	ConfigDir  string        `env:"CONFIG_DIR"`  // profiles.json, pricing.json
+	PromptsDir string        `env:"PROMPTS_DIR"` // music_reporter.md, audio_analysis.md
+	SchemasDir string        `env:"SCHEMAS_DIR"` // *.json schemas
 
 	// service
 	HealthPort      int           `env:"HEALTH_PORT"`
@@ -81,10 +80,7 @@ type Config struct {
 	Pass    string `env:"PASS"`     // the password of the page; empty: none (required in production)
 	WebJobs int    `env:"WEB_JOBS"` // checks of the page at once; more wait
 
-	// policy
-	CommercialMode   bool `env:"COMMERCIAL_MODE"`
-	NoTraining       bool `env:"NO_TRAINING_REQUIRED"`
-	AllowUnverified  bool `env:"ALLOW_UNVERIFIED_PROVIDERS"`
+	// report contents
 	RawResults       bool `env:"RAW_RESULTS"`
 	EmbeddingsOn     bool `env:"EMBEDDINGS_ENABLED"`
 	EmbeddingsInline int  `env:"EMBEDDINGS_MAX_INLINE_BYTES"`
@@ -222,7 +218,6 @@ func (a *Config) defaults() {
 	a.ModelsDir = "/models"
 	a.TempTTL = 3600 * time.Second
 	a.ConfigDir = "/etc/reporter/config"
-	a.PolicyFile = "providers.json"
 	a.PromptsDir = "/etc/reporter/prompts"
 	a.SchemasDir = "/etc/reporter/schemas"
 
@@ -235,9 +230,6 @@ func (a *Config) defaults() {
 	a.Pass = ""
 	a.WebJobs = 2
 
-	a.CommercialMode = true
-	a.NoTraining = true
-	a.AllowUnverified = false
 	a.RawResults = false
 	a.EmbeddingsOn = true
 	a.EmbeddingsInline = 262144
@@ -335,13 +327,6 @@ func (a *Config) Validate() error {
 		errs = append(errs, errors.New("config: PORT and HEALTH_PORT must differ"))
 	}
 
-	switch {
-	case a.PolicyFile == "" || strings.ContainsAny(a.PolicyFile, `/\`) || !strings.HasSuffix(a.PolicyFile, ".json"):
-		errs = append(errs, errors.New("config: PROVIDERS_POLICY must be a .json file name in CONFIG_DIR"))
-	case strings.Contains(a.PolicyFile, ".dev.") && (a.AppEnv == "production" || a.AppEnv == "staging"):
-		errs = append(errs, errors.New("config: PROVIDERS_POLICY "+a.PolicyFile+" is a development policy: not in stage or prod"))
-	}
-
 	if a.WebJobs < 1 {
 		errs = append(errs, errors.New("config: WEB_JOBS must be at least 1"))
 	}
@@ -432,7 +417,7 @@ func (a *Config) validateDirs() (errs []error) {
 }
 
 // validateSecurity: production downloads only from named hosts, over
-// https, and keeps every privacy rule.
+// https.
 func (a *Config) validateSecurity() (errs []error) {
 	for _, h := range a.AllowedInputHosts {
 		if strings.TrimSpace(h) == "" || strings.ContainsAny(h, "/:@ ") {
@@ -450,10 +435,6 @@ func (a *Config) validateSecurity() (errs []error) {
 
 	if a.AllowInsecureInput {
 		errs = append(errs, errors.New("config: ALLOW_INSECURE_INPUT must be false in production"))
-	}
-
-	if !a.NoTraining {
-		errs = append(errs, errors.New("config: NO_TRAINING_REQUIRED must be true in production: Music Angels never lets artist music train AI"))
 	}
 
 	return

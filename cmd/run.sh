@@ -6,7 +6,7 @@
 # Without NATS_URL in the
 # environment a local nats with JetStream is started in the docker network
 # air-dev (container air-nats, port NATS_PORT=4223 on the host) and used.
-# The config/ folder of the repository is mounted: edits of providers.json
+# The config/ folder of the repository is mounted: edits of profiles.json
 # and pricing.json apply on the next start without a rebuild. With
 # MODELS=1 the local model services (cmd/services.sh: librosa, CLAP,
 # Demucs, Whisper ...) are started in the same network.

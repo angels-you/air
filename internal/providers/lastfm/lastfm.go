@@ -1,7 +1,7 @@
 // Package lastfm reads similar artists, similar tracks and tags from the
 // Last.fm api by artist and title (metadata only, never audio). Last.fm
-// data is for non-commercial use unless a written agreement exists: the
-// providers policy must record it before production use.
+// data is for non-commercial use unless a written agreement exists; AIR
+// does not check it.
 package lastfm
 
 import (

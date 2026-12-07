@@ -8,7 +8,7 @@
 #   SKIP_TESTS=1 cmd/push.sh 1.0.0     without the tests
 # The image holds the binary, ffmpeg, ffprobe, fpcalc, config/, prompts/ and
 # schemas/ only: no .env, no keys (.dockerignore keeps every hidden file out
-# of the build). The model images: cmd/services.sh push <version>.
+# of the build). The model images: cmd/services/index.sh <version>.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . cmd/lib.sh

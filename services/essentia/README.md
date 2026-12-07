@@ -231,7 +231,7 @@ ESSENTIA_URL=http://127.0.0.1:8091 python services/essentia/tests/smoke.py   # �
 - **Веса MTG** (все файлы каталога `download.py`) — **CC BY-NC-SA 4.0**: некоммерческое использование.
   Для коммерческой эксплуатации нужна проприетарная лицензия MTG
   (<https://essentia.upf.edu/models.html>, <https://www.upf.edu/web/mtg/contact>). Пока её нет, в
-  `COMMERCIAL_MODE=true` провайдер должен оставаться выключенным политикой (`config/providers.json`),
+  коммерческом сервисе провайдер должен оставаться выключенным (`ESSENTIA_ENABLED=false`; AIR этого не проверяет),
   либо запускаться с `ESSENTIA_MODELS=none` и `ESSENTIA_MODELS_REQUIRED=false` (только DSP под AGPL).
 - Веса в образ по умолчанию не входят и в репозитории не лежат.
 - Модели обучены на Discogs-4M, MTG-Jamendo, MSD, DEAM, emoMusic, MuSe, AudioSet и внутренних коллекциях

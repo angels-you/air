@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# deploy: starts air and its model services on a server over ssh with docker run.
+#   cp cmd/deploy.example cmd/deploy.sh     once; deploy.sh is gitignored: the keys stay local
+#   cmd/deploy.sh [version]                 default: latest
+# More settings: add -e KEY='value' lines to docker run (every key: cmd/.env.example).
+set -eu
+
+IP=
+NAME=air
+VERSION=${1:-latest}
+
+# nats (JetStream) and its token; in a private network use the private address
+NATS=nats://10.0.0.1:4222
+NATS_TOKEN=
+# own subjects: two air with the same ones share one queue
+JOBS=music.report.in
+DONE=music.report.out
+PROGRESS=music.report.progress
+
+# the storage hosts of the audio urls, comma separated (required in prod)
+HOSTS=storage.example.com
+
+# openai: the summary of the report
+OPENAI_KEY=
+OPENAI_MODEL=
+
+# the check page: empty PORT is no page; with a PORT the PASS is required
+PORT=
+PASS=
+
+# the model services started on the server next to air, one container each
+# (angelsyou/air-<name>); empty: none. All eleven need about 16 GB of memory:
+# leave the ones the server holds. essentia runs on linux/amd64 only.
+MODELS="librosa clap demucs whisper essentia allinone musicnn mert muq panns basicpitch"
+MODELS_VERSION=latest
+
+: "${IP:?set IP in cmd/deploy.sh}"
+PAGE=${PORT:+-p $PORT:$PORT}
+
+cd "$(dirname "$0")/.."
+. cmd/services/lib.sh
+
+# <NAME>_ENABLED of every model: true for the ones of MODELS
+ENABLED=""
+for n in "${ALL[@]}"; do
+  case " $MODELS " in *" $n "*) on=true ;; *) on=false ;; esac
+  ENABLED="$ENABLED -e $(echo "$n" | tr '[:lower:]' '[:upper:]')_ENABLED=$on"
+done
+
+# the commands of the model containers; one that runs the pulled image
+# already is left alone. essentia and muq keep their weights in a volume,
+# filled before the first start.
+START=""
+for n in $MODELS; do
+  known "$n" || { echo "no model $n (${ALL[*]})"; exit 1; }
+  img=angelsyou/air-$n:$MODELS_VERSION
+  p=$(platform "$n")
+  fill=""
+  case "$n" in
+    essentia) fill="docker run --rm --platform linux/amd64 -v air-essentia-models:/models -e ESSENTIA_MODELS_DIR=/models/essentia --entrypoint python $img download.py" ;;
+    muq)      fill="docker run --rm -v air-muq-models:/models/muq -e HF_HUB_OFFLINE=0 $img python -m app.download" ;;
+  esac
+  START="$START
+echo air-$n
+docker pull -q $img
+if [ \"\$(docker inspect -f '{{.Image}}' air-$n 2>/dev/null)\" != \"\$(docker image inspect -f '{{.Id}}' $img)\" ]; then
+  $fill
+  docker rm -f air-$n 2>/dev/null
+  docker run -d --name air-$n --network air ${p:+--platform $p} --restart=always --memory $(memory "$n") \\
+    --read-only --cap-drop ALL --security-opt no-new-privileges:true --init \\
+    $(extra "$n") $img
+fi"
+done
+
+# config/ (the prices, the profiles) goes to the server and is mounted over
+# the one of the image: a change applies without a new image
+ssh root@$IP "mkdir -p /root/$NAME"
+scp -rq config root@$IP:/root/$NAME/
+
+ssh root@$IP << EOF
+docker network create air 2>/dev/null
+$START
+docker stop -t 75 $NAME 2>/dev/null
+docker rm -f $NAME 2>/dev/null
+docker pull angelsyou/air:$VERSION
+docker run -d --restart=always \
+    --network air \
+    -p 127.0.0.1:8080:8080 $PAGE \
+    -v $NAME-tmp:/tmp/reporter \
+    -v /root/$NAME/config:/etc/reporter/config:ro \
+    --stop-timeout 75 \
+    --log-opt max-size=50m --log-opt max-file=5 \
+    -e APP_ENV=prod \
+    -e WORKER_ID=$NAME-$IP \
+    -e NATS_URL='$NATS' \
+    -e NATS_TOKEN='$NATS_TOKEN' \
+    -e NATS_IN=$JOBS \
+    -e NATS_OUT=$DONE \
+    -e NATS_PROGRESS=$PROGRESS \
+    -e ALLOWED_INPUT_HOSTS='$HOSTS' \
+    -e OPENAI_API_KEY='$OPENAI_KEY' \
+    -e OPENAI_SUMMARY_MODEL='$OPENAI_MODEL' \
+    -e PORT='$PORT' \
+    -e PASS='$PASS' \
+    $ENABLED \
+    --name $NAME \
+    angelsyou/air:$VERSION
+sleep 5
+docker logs $NAME
+curl -s localhost:8080/ready
+echo
+docker ps --filter name=air --format '{{.Names}}: {{.Status}}'
+EOF

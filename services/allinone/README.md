@@ -170,7 +170,7 @@ go run ./services/allinone/cmd/allinone -url http://localhost:8090 -ready
 | веса `htdemucs` (`955717e8-8726e21a.th`, dl.fbaipublicfiles.com) | в манифесте demucs-infer — MIT; у Meta отдельной лицензии на веса нет, репозиторий MIT |
 | веса `harmonix-*` (`huggingface.co/taejunkim/allinone`) | **противоречие**: карточка модели на Hugging Face — `license: mit`; манифест форка (`config/checkpoints.toml`) и его README — `CC-BY-NC-SA-4.0` |
 
-Веса обучены на Harmonix Set (коммерческая музыка, аннотации открыты, аудио — нет). Пока автор весов письменно не подтвердил MIT, считать их **некоммерческими**: в `COMMERCIAL_MODE=true` провайдер должен оставаться выключенным (`commercial_allowed: false` в `config/providers.json`).
+Веса обучены на Harmonix Set (коммерческая музыка, аннотации открыты, аудио — нет). Пока автор весов письменно не подтвердил MIT, считать их **некоммерческими**: в коммерческом сервисе провайдер должен оставаться выключенным (`ALLINONE_ENABLED=false`; AIR этого не проверяет).
 
 ## Проверка
 

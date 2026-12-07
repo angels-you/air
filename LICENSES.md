@@ -1,6 +1,6 @@
 # Licences
 
-These are the third-party components AIR uses and what each licence means here. This list is a starting point, not legal advice. Check every licence again before production, and record the result in `config/providers.json`, which has `license`, `model_license`, `weights_license`, `verified_at` and `verified_by` fields per provider.
+These are the third-party components AIR uses and what each licence means here. This list is a starting point, not legal advice. Check every licence again before production.
 
 The licence of a model's code, the licence of its weights, and the provider's terms for your data are three separate questions. A permissive code licence says nothing about the weights.
 
@@ -38,11 +38,11 @@ Each local model is its own image. Weights are baked into the image at build tim
 
 The Debian FFmpeg in these images is a GPL build, used as a separate program. PyTorch is BSD-3-Clause, TensorFlow and ONNX Runtime are Apache-2.0 and MIT.
 
-There is no licence switch in the environment: a local model runs in `COMMERCIAL_MODE` only when an administrator sets `commercial_allowed` in its record of `config/providers.json` after reading the terms. Every record ships unapproved except librosa.
+AIR does not check licences: a local model runs whenever `<NAME>_ENABLED=true`. Every model except librosa ships disabled; read the terms before you enable one in a commercial service.
 
 ## External APIs
 
-Using an API is governed by its terms, not by a code licence. AIR sends audio or data only to providers whose policy record says `commercial_allowed`, `no_training` and, for unreleased music, `unreleased_allowed`. A person sets those records after reading the terms; see [PROVIDERS.md](PROVIDERS.md).
+Using an API is governed by its terms, not by a code licence. AIR sends audio or data to every external provider that is enabled and has credentials, and does not check its terms. Read them (commercial use, training, unreleased music) before you enable a provider; see [PROVIDERS.md](PROVIDERS.md).
 
 The following already restrict use:
 

@@ -1,7 +1,7 @@
 // Package gemini describes the music with Google Gemini (generateContent
 // with an inline audio clip and a JSON schema answer). Only a paid
-// (billing enabled) key keeps prompts out of Google's product training:
-// the providers policy must record it.
+// (billing enabled) key keeps prompts out of Google's product training;
+// AIR does not check the key tier.
 package gemini
 
 import (

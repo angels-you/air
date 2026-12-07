@@ -9,6 +9,8 @@
 **/*.creds
 **/*.crt
 cmd/*.sh
+cmd/deploy.example
+cmd/services/
 cmd/*.md
 docker-compose*.yml
 Makefile

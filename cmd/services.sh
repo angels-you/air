@@ -9,9 +9,8 @@
 #   cmd/services.sh up [name...]         start (default: all)
 #   cmd/services.sh stop [name...]       stop and remove
 #   cmd/services.sh status               state and health of every service
-#   cmd/services.sh push <version> [name...]   linux/amd64 and linux/arm64 (essentia: amd64) to
-#                                        Docker Hub as <version> and latest (docker login first);
-#                                        NO_LATEST=1 keeps latest where it is
+#   cmd/services.sh push <version> [name...]   the same as cmd/services/index.sh: every image to
+#                                        Docker Hub with the progress (cmd/services/<name>.sh: one)
 # GPU=1 is the GPU mode (NVIDIA, linux/amd64): clap, demucs, whisper,
 # allinone, mert, muq and panns are built with CUDA 12.8 (torch 2.7.1+cu128,
 # whisper on the CUDA 12.8 + cuDNN 9 base), tagged <version>-gpu and started
@@ -28,46 +27,19 @@
 # on a small machine start a subset (cmd/services.sh up librosa clap whisper).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-. cmd/lib.sh
+# the names, platforms, GPU builds and the push of the services
+. cmd/services/lib.sh
 
 NETWORK=air-dev
 VERSION=${VERSION:-dev}
-ALL=(librosa clap demucs whisper essentia allinone musicnn mert muq panns basicpitch)
 
-# name -> container port, memory limit, host port with PUBLISH=1
-port()   { case "$1" in librosa) echo 8091 ;; allinone|muq|musicnn) echo 8090 ;; *) echo 8080 ;; esac; }
-memory() { case "$1" in librosa) echo 2g ;; clap) echo 6g ;; demucs) echo 4g ;; whisper) echo 4g ;; essentia) echo 4g ;;
-                        allinone) echo 8g ;; musicnn) echo 3g ;; mert) echo 4g ;; muq) echo 8g ;; panns) echo 4g ;; basicpitch) echo 3g ;; esac; }
+# name -> host port with PUBLISH=1
 host()   { case "$1" in librosa) echo 18101 ;; clap) echo 18102 ;; demucs) echo 18103 ;; whisper) echo 18104 ;; essentia) echo 18105 ;;
                         allinone) echo 18106 ;; musicnn) echo 18107 ;; mert) echo 18108 ;; muq) echo 18109 ;; panns) echo 18110 ;; basicpitch) echo 18111 ;; esac; }
-# essentia has wheels for linux/amd64 only
-platform() { case "$1" in essentia) echo linux/amd64 ;; *) echo "" ;; esac; }
 
-# extra docker run flags of one service: volumes, scratch space, settings
-extra() {
-  case "$1" in
-    demucs)     echo "-v air-demucs-work:/work -e DEMUCS_WORK_DIR=/work --tmpfs /tmp:size=64m,mode=1777" ;;
-    allinone)   echo "--tmpfs /tmp:size=256m --tmpfs /work:size=2g,uid=10001,gid=10001,mode=0700 -e ALLINONE_MAX_SECONDS=${ALLINONE_MAX_SECONDS:-600}" ;;
-    essentia)   echo "-v air-essentia-models:/models:ro -e ESSENTIA_MODELS_DIR=/models/essentia --tmpfs /tmp:size=1536m,mode=1777 --pids-limit 256" ;;
-    muq)        echo "-v air-muq-models:/models/muq:ro --tmpfs /tmp:size=1g,mode=1777" ;;
-    basicpitch) echo "-e ORT_DISABLE_TELEMETRY=1 --tmpfs /tmp:size=1g,mode=1777" ;;
-    whisper)    echo "-e ORT_DISABLE_TELEMETRY=1 -e HF_HUB_DISABLE_TELEMETRY=1 --tmpfs /tmp:size=1g" ;;
-    panns)      echo "--env-file services/panns/.env.example --tmpfs /tmp:size=512m,mode=1777" ;;
-    *)          echo "--tmpfs /tmp:size=1g,mode=1777" ;;
-  esac
-}
 
 # GPU mode: which services have a GPU build, its tag, build args and run flags
-gpu()  { [ -n "${GPU:-}" ] && case "$1" in clap|demucs|whisper|allinone|mert|muq|panns) return 0 ;; esac; return 1; }
 tag()  { if gpu "$1"; then echo "$VERSION-gpu"; else echo "$VERSION"; fi; }
-buildargs() {
-  gpu "$1" || return 0
-  case "$1" in
-    whisper) echo "-f services/whisper/Dockerfile.gpu --build-arg WHISPER_MODEL=${WHISPER_GPU_MODEL:-large-v3-turbo}" ;;
-    muq)     echo "--build-arg TORCH_VERSION=2.7.1 --build-arg TORCHVISION_VERSION=0.22.1 --build-arg TORCH_INDEX=https://download.pytorch.org/whl/cu128" ;;
-    *)       echo "--build-arg TORCH_VERSION=2.7.1 --build-arg TORCH_INDEX=https://download.pytorch.org/whl/cu128" ;;
-  esac
-}
 gpuflags() {
   gpu "$1" || return 0
   d="$(echo "$1" | tr '[:lower:]' '[:upper:]')_DEVICE=cuda"
@@ -142,26 +114,8 @@ case "$ACTION" in
     ;;
 
   push)
-    V=${1:?usage: cmd/services.sh push <version> [name...]}
-    shift
-    V=${V#v}
-    if [ "$V" = dev ]; then
-      echo "usage: cmd/services.sh push <version> [name...]   (dev is the local tag)"
-      exit 1
-    fi
-    for n in $(names "$@"); do
-      [ -d "services/$n" ] || { echo "push: no service $n (${ALL[*]})"; exit 1; }
-    done
-    need_push
-    for n in $(names "$@"); do
-      p=$(platform "$n")
-      s=""
-      if gpu "$n"; then p=linux/amd64; s=-gpu; fi
-      # shellcheck disable=SC2046
-      docker buildx build --builder "$BUILDER" --platform "${p:-$PLATFORMS}" $(buildargs "$n") $(oci "$V") \
-        $(tags "angelsyou/air-$n" "$V" "$s") --push "services/$n"
-      echo "pushed angelsyou/air-$n:$V$s (${p:-$PLATFORMS})"
-    done
+    # one script per service and the progress: cmd/services/
+    exec cmd/services/index.sh "$@"
     ;;
 
   *)

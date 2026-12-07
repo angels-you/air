@@ -10,9 +10,11 @@ AIR (service name `reporter`) is a Go worker of the Music Angels platform. It ta
 
 AIR has no database and no job HTTP API. Its only state is in NATS: KV for job locks, and the Object Store for paid provider results and large reports.
 
-**Music Angels never uses artist music to train AI.** AIR never trains or fine-tunes on uploaded tracks and never keeps source audio after a job. A provider receives audio or data only if its record in `config/providers.json` confirms commercial use and no training. Unconfirmed providers are skipped in commercial mode. See [PROVIDERS.md](PROVIDERS.md).
+**Music Angels never uses artist music to train AI.** AIR never trains or fine-tunes on uploaded tracks and never keeps source audio after a job.
 
-**Shipped defaults.** Only ffmpeg, chromaprint and librosa ship approved, and every price in `config/pricing.json` is `null`. Out of the box AIR produces technical reports. The OpenAI summary and every other paid provider run only after an administrator approves them in `config/providers.json` and fills their prices in `config/pricing.json`. See [First music report](#first-music-report).
+**A provider you enable runs.** `<NAME>_ENABLED=true` with its keys is all it takes: AIR has no approval list and does not check the terms of a provider. Enabled external APIs receive audio or data, so read their terms on commercial use, training and unreleased music before you turn one on. [PROVIDERS.md](PROVIDERS.md) and [LICENSES.md](LICENSES.md) list what is known.
+
+**Shipped defaults.** ffmpeg, chromaprint, librosa, the OpenAI summary and the OpenAI embeddings are on; everything else is off. Every price in `config/pricing.json` is `null`, and with `REPORT_STRICT_BUDGET=true` (the default) a paid provider without a price is skipped. So out of the box AIR produces technical reports. See [First music report](#first-music-report).
 
 - Source: [github.com/angels-you/air](https://github.com/angels-you/air)
 - Images: `angelsyou/air`, and one image per local model, `angelsyou/air-<name>`
@@ -45,7 +47,7 @@ AIR has no database and no job HTTP API. Its only state is in NATS: KV for job l
 ```
 Music Angels API ──► NATS music.report.in ──► AIR: validate ─ download (SSRF-safe) ─ sha256 ─ ffprobe
                                                  │
-                             plan: profile + options + config + privacy policy + budget
+                             plan: profile + options + config + budget
                                                  │
         ┌──────────── analyze (parallel, deadlines, budget reservations) ───────────────┐
         │ local: ffmpeg · chromaprint      model services (HTTP, one container each):   │
@@ -63,7 +65,7 @@ Music Angels API ──► NATS music.report.in ──► AIR: validate ─ down
 Music Angels API ◄── NATS music.report.out ◄── one report (message id = job_id; large ones via Object Store)
 ```
 
-Not every provider in the diagram is ready. [PROVIDERS.md](PROVIDERS.md) lists the state of each one (`ready`, `unverified`, `unavailable`) and the rules that decide whether it runs for a job.
+Not every provider in the diagram is ready. [PROVIDERS.md](PROVIDERS.md) lists the state of each one (`ready`, `unverified`, `unavailable`) and what decides whether it runs for a job.
 
 ## Quick start
 
@@ -93,14 +95,13 @@ To check a file by hand without a URL, set `PORT=11000` and `PASS=<password>` in
 
 ## First music report
 
-A music report needs the OpenAI summary. Four steps turn it on:
+A music report needs the OpenAI summary. Three steps turn it on:
 
 1. Set `OPENAI_API_KEY` and `OPENAI_SUMMARY_MODEL` in `cmd/.env`. The model has no default.
-2. Read OpenAI's current terms, then approve `openai_summary` (and `openai_embeddings` for the text embeddings) in `config/providers.json`. [PROVIDERS.md](PROVIDERS.md#approving-a-provider) shows the fields.
-3. Fill the prices of both in `config/pricing.json` from the official price page. With `REPORT_STRICT_BUDGET=true`, the default, a provider without a price is skipped.
-4. Restart `cmd/run.sh` and send a job with the `basic` profile: `cmd/job.sh https://<your host>/song.flac 1 basic`.
+2. Fill the prices of `openai_summary` (and `openai_embeddings` for the text embeddings) in `config/pricing.json` from the official price page, or set `REPORT_STRICT_BUDGET=false`. In strict mode, the default, a provider without a price is skipped.
+3. Restart `cmd/run.sh` and send a job with the `basic` profile: `cmd/job.sh https://<your host>/song.flac 1 basic`.
 
-`cmd/run.sh` mounts the `config/` folder of the repository, so edits apply on the next start without a rebuild. Every other provider is enabled the same way: `<NAME>_ENABLED=true`, its keys, a policy record and, for paid ones, a price.
+`cmd/run.sh` mounts the `config/` folder of the repository, so edits apply on the next start without a rebuild. Every other provider is enabled the same way: `<NAME>_ENABLED=true`, its keys and, for paid ones in strict mode, a price.
 
 ## Docker Hub
 
@@ -132,7 +133,7 @@ docker run -d --name air --network air \
 
 - **Environment.** Every key has a default in the code, and the image sets none. `NATS_URL` defaults to `nats://nats:4222`. `ALLOWED_INPUT_HOSTS` is required because `APP_ENV` defaults to `production`. Add `OPENAI_API_KEY` and `OPENAI_SUMMARY_MODEL` for the summary. Pass a whole file with `--env-file`; `docker run` takes its values literally, so the file must not quote values or put a comment after one.
 - **`/tmp/reporter`** holds the audio of running jobs only. Mount a volume or a tmpfs there. The folder belongs to uid 10001, the user of the image.
-- **`/etc/reporter/config`** holds `profiles.json`, `providers.json` and `pricing.json`. The image ships the unapproved defaults. Mount your own folder with all three files to approve providers and set prices. Without the mount the container still makes technical reports.
+- **`/etc/reporter/config`** holds `profiles.json` and `pricing.json`. The image ships every price as `null`. Mount your own folder with both files to set prices and profiles.
 - **Ports.** 8080 is health, readiness, provider state and metrics. 11000 is the check page when `PORT=11000` is set; publish it with `-p 11000:11000`.
 - **Stop.** The image stops on SIGTERM and gives running jobs `SHUTDOWN_TIMEOUT` (60 s) to finish, so allow more than that with `--stop-timeout`.
 - **Health.** The image has a `HEALTHCHECK` (`air health`). `air version` prints the version and `air providers` prints the state of every provider as JSON, for example `docker exec air air providers`.
@@ -160,26 +161,36 @@ docker login
 cmd/push.sh 1.0.0                         # angelsyou/air:1.0.0 and :latest, linux/amd64 + linux/arm64
 NO_LATEST=1 cmd/push.sh 1.1.0-rc1         # without moving latest
 
-cmd/services.sh push 1.0.0                # angelsyou/air-<name>:1.0.0 and :latest of every model service
-cmd/services.sh push 1.0.0 librosa clap   # some of them
+cmd/services/index.sh 1.0.0               # every model image, one at a time, with the progress
+cmd/services/index.sh status 1.0.0        # which ones are on Docker Hub, nothing is built
+cmd/services/whisper.sh 1.0.0             # one image: angelsyou/air-whisper:1.0.0 and :latest
+cmd/services/index.sh 1.0.0 librosa clap  # some of them
 
-GPU=1 cmd/services.sh push 1.0.0 clap demucs whisper allinone mert muq panns   # angelsyou/air-<name>:1.0.0-gpu and :latest-gpu
+GPU=1 cmd/services/index.sh 1.0.0         # the seven GPU builds: angelsyou/air-<name>:1.0.0-gpu and :latest-gpu
 ```
 
 - `cmd/push.sh` runs `go vet` and `go test` first (`SKIP_TESTS=1` skips them). It creates a `docker-container` buildx builder named `air` once and uses it for the multi-platform build.
-- `cmd/services.sh push` builds linux/amd64 and linux/arm64 (Essentia: linux/amd64 only) and pushes the version tag and `latest` (`NO_LATEST=1` keeps `latest` where it is). It runs no tests.
-- Both push commands check that docker runs, buildx is present and you are logged in to Docker Hub (`SKIP_LOGIN_CHECK=1` skips the login check), and refuse the version `dev`. Without an argument the version is the git tag of HEAD, else the short commit.
+- `cmd/services/index.sh` runs `cmd/services/<name>.sh` for each model, one at a time. Each builds linux/amd64 and linux/arm64 (Essentia: linux/amd64 only) and pushes the version tag and `latest` (`NO_LATEST=1` keeps `latest` where it is). No tests are run.
+- It first asks Docker Hub which images of this version exist and prints the table; those are skipped (`FORCE=1` pushes them again). So a stopped or failed run is continued by the same command. A failed build is tried `PUSH_TRIES` times (3) and does not stop the other services. The build output goes to a log file per service.
+- `cmd/services.sh push <version> [name...]` is the same command.
+- Both push commands check that docker runs, buildx is present and you are logged in to Docker Hub (`SKIP_LOGIN_CHECK=1` skips the login check), and refuse the version `dev`. For `cmd/push.sh` without an argument the version is the git tag of HEAD, else the short commit.
 - Some model images hold third-party weights with non-commercial or unresolved licences (see [LICENSES.md](LICENSES.md)): check them before you push those images to a public repository.
-- With `GPU=1` the seven GPU services are built for linux/amd64 and tagged `<version>-gpu`. Name them as above: for the other four, `GPU=1` pushes the normal CPU image again.
+- With `GPU=1` the seven GPU services are built for linux/amd64 and tagged `<version>-gpu`; the other four have no GPU build and are left out.
 - `make push VERSION=1.0.0` and `make push-models VERSION=1.0.0` call the same scripts.
 
 ### Deploy
 
-`DEPLOY_HOST=user@server cmd/deploy.sh [version]` deploys `angelsyou/air:<version>` (default `latest`) to a server over ssh. It copies the env file `cmd/.env.prod` (`DEPLOY_ENV`) to the server, pulls the image, replaces the container and waits for its health check. An unhealthy start rolls back to the image that ran before.
+```bash
+cp cmd/deploy.example cmd/deploy.sh    # once: set IP, NATS, the hosts and the keys at the top
+cmd/deploy.sh [version]                # default: latest
+```
 
-- The env file is passed to `docker run --env-file`, so it must be in the literal format described above.
-- The script mounts a tmpfs on `/tmp/reporter` (`DEPLOY_TMPFS`, default `4g`) and can join a docker network (`DEPLOY_NETWORK`). It publishes no ports and does not mount `config/`: the container uses the config inside the image.
-- The model services are not deployed by this script.
+`cmd/deploy.sh` is ignored by git, so the server and its keys stay local; [cmd/deploy.example](cmd/deploy.example) is the committed copy. Over ssh it starts the model containers, stops the running air container (the jobs get 75 seconds to finish), pulls `angelsyou/air:<version>`, starts it with `docker run` and prints the log and `/ready`.
+
+- The settings are the variables at the top of the script; any other key of `cmd/.env.example` is one more `-e KEY='value'` line.
+- Health and metrics are published on `127.0.0.1:8080` of the server; the check page on `PORT` when it is set (with `PASS`).
+- `MODELS` lists the model services started on the server next to air (default: all eleven, about 16 GB of memory), from `angelsyou/air-<name>:<MODELS_VERSION>`. Each gets `<NAME>_ENABLED=true`; the ones left out get `false`. A model container that already runs the pulled image is left alone. The weights of essentia and muq are downloaded into their volumes before the first start.
+- The local `config/` folder is copied to the server and mounted over the one of the image, so a change of `config/pricing.json` or `config/profiles.json` applies on the next deploy without a new image.
 
 ## Run
 
@@ -210,7 +221,7 @@ docker compose --profile weights run --rm muq-weights        # once: the MuQ wei
 - Compose reads `cmd/.env` and, when they exist, `cmd/.env.common` and `cmd/.env.providers`.
 - It publishes NATS on 4222, health on 8080 and the check page on 11000.
 - The `air` container runs with a read-only root filesystem and without capabilities.
-- To use your approved policy and prices, uncomment the `./config:/etc/reporter/config:ro` volume of `air` in [docker-compose.yml](docker-compose.yml).
+- To use your prices and profiles, uncomment the `./config:/etc/reporter/config:ro` volume of `air` in [docker-compose.yml](docker-compose.yml).
 - The image tags come from `AIR_VERSION` and `AIR_SERVICES_VERSION`, both `latest` by default. Set `AIR_VERSION=<version>` and `AIR_SERVICES_VERSION=<version>` to pin a release, or let compose build the model images from `services/<name>`.
 
 To send a job by hand, publish the JSON to `music.report.in` on that NATS and read the newest message of the stream `REPORTER_OUT`, for example with the `nats` CLI: `nats pub music.report.in '<job json>'`, then `nats stream get REPORTER_OUT --last-for music.report.out`.
@@ -246,16 +257,13 @@ The ones you must set:
 | `ALLOWED_INPUT_HOSTS` | Required in production: the storage hosts of the presigned URLs, comma separated |
 | `NATS_URL` (and `NATS_TOKEN`, or `NATS_USER` / `NATS_PASSWORD`, or `NATS_CREDS`) | The queue |
 | `OPENAI_API_KEY`, `OPENAI_SUMMARY_MODEL` | The summary. The model is not hard-coded. |
-| `config/providers.json` | Approve providers after checking their terms (see [PROVIDERS.md](PROVIDERS.md)) |
-| `config/pricing.json` | The prices of the paid providers |
+| `config/pricing.json` | The prices of the paid providers (or `REPORT_STRICT_BUDGET=false`) |
 
 The JSON configuration, mounted at `/etc/reporter/config` in the image:
 
 | File | Content |
 |---|---|
 | `config/profiles.json` | The analysis profiles |
-| `config/providers.json` | The privacy and licensing policy of each provider. `PROVIDERS_POLICY` selects another file of the folder. |
-| `config/providers.dev.json` | The unrestricted development policy (see [Environments](#environments)) |
 | `config/pricing.json` | The prices |
 
 Secrets can be set in the env files, in the environment, or as Docker secrets: `OPENAI_API_KEY_FILE=/run/secrets/openai` sets `OPENAI_API_KEY`. The logger redacts every configured secret and every URL query. An invalid configuration stops the start and lists every problem at once.
@@ -264,9 +272,10 @@ Secrets can be set in the env files, in the environment, or as Docker secrets: `
 
 `APP_ENV` accepts `dev`, `stage`, `prod` and `test`. The long names `development`, `staging` and `production` also work. The default is `production`.
 
-- **prod** requires `ALLOWED_INPUT_HOSTS`, `ALLOW_INSECURE_INPUT=false`, `NO_TRAINING_REQUIRED=true`, and `PASS` when the check page is on.
-- **stage** and **prod** refuse a development policy (`PROVIDERS_POLICY=*.dev.json`).
-- **dev** may use `PROVIDERS_POLICY=providers.dev.json`, usually with `COMMERCIAL_MODE=false`, `ALLOW_UNVERIFIED_PROVIDERS=true` and `REPORT_STRICT_BUDGET=false`. **The dev policy has no restrictions.** Every provider is enabled, and the flags `commercial_allowed`, `no_training`, `unreleased_allowed` and `raw_allowed` are all true. These flags are a test override, not checked terms. Audio goes to every external provider that has credentials, so test only with synthetic or licensed audio, never with artists' music.
+- **prod** requires `ALLOWED_INPUT_HOSTS`, `ALLOW_INSECURE_INPUT=false`, and `PASS` when the check page is on.
+- **dev**, **stage** and **test** may read `http` and private addresses with `ALLOW_INSECURE_INPUT=true`.
+
+The providers that run are the same in every environment: the enabled ones. Audio goes to every enabled external provider that has credentials, so test with synthetic or licensed audio, never with artists' music.
 
 ## Job
 
@@ -298,7 +307,7 @@ Published on `NATS_IN` (`music.report.in`):
 
 - `job_id` and `url` are required. The URL must be `https` and on a host in `ALLOWED_INPUT_HOSTS`. AIR never logs it and never sends it to a provider.
 - `id` is your track id. It comes back in the report and in the progress events. `meta` is echoed back as is.
-- Omitted option flags are `true`. A job can ask for less than the configuration allows, never more. `options.providers` cannot enable a provider that the configuration or the policy refuses, and `options.exclude` removes providers from this job.
+- Omitted option flags are `true`. A job can ask for less than the configuration allows, never more. `options.providers` cannot enable a provider that the configuration has off, and `options.exclude` removes providers from this job.
 - `options.max_cost` can lower `REPORT_MAX_COST` but not raise it.
 - `technical` may carry Bee's measurements of the same file. AIR reuses them only when their `sha256` matches the downloaded file.
 - `summary: false` makes the report a `technical_analysis` instead of a `music_report`.
@@ -387,7 +396,7 @@ Profiles are defined in [config/profiles.json](config/profiles.json), not in cod
 | `full` | Every enabled and allowed provider |
 | `custom` | `options.providers` of the job |
 
-A profile names candidates. A provider of the profile still runs only when it is enabled, configured, approved by the policy and within the budget; the order of these checks is in [PROVIDERS.md](PROVIDERS.md). `REPORT_DEFAULT_PROFILE` (`standard`) is used when a job names none.
+A profile names candidates. A provider of the profile still runs only when it is enabled, configured and within the budget; the order of these checks is in [PROVIDERS.md](PROVIDERS.md). `REPORT_DEFAULT_PROFILE` (`standard`) is used when a job names none.
 
 ffmpeg always runs. The summary runs last, after the analyzers or their deadline (65 % of `REPORT_TIMEOUT`), and the embeddings run after the summary.
 
@@ -430,7 +439,7 @@ cmd/services.sh stop [name...]      # stop and remove
 
 All eleven together need about 9 GB of memory idle and up to 16 GB while working. A full local report of a five-minute track takes about 12 minutes on 6 CPU cores; Demucs and Whisper are the long ones. On a small machine start a subset.
 
-Several models have non-commercial weights or an AGPL licence. [LICENSES.md](LICENSES.md) has the table; a local model runs in commercial mode only after an administrator approves it in `config/providers.json`.
+Several models have non-commercial weights or an AGPL licence. [LICENSES.md](LICENSES.md) has the table. AIR does not check licences: a model runs whenever it is enabled.
 
 ### CPU mode and GPU mode
 
@@ -467,7 +476,7 @@ An embedded html page for checking tracks by hand: upload a file or drag and dro
 - `PORT=11000` turns the page on. An empty `PORT` means no page. It must differ from `HEALTH_PORT`.
 - `PASS` is the page password. It is required in prod, and AIR warns at start when it is missing elsewhere. Sessions use a signed HttpOnly SameSite=Strict cookie. Five wrong passwords from one address within 10 minutes block that address. State-changing calls need the header `X-AIR-Request: 1`.
 - `WEB_JOBS` limits how many checks run at once. More checks wait in a queue.
-- Page checks use the same pipeline as NATS jobs, including the plan, policy, budget and providers. You can pick the profile on the page. Nothing is published to NATS. Reports stay in memory for an hour, at most 200 of them. If the same file is uploaded again with the same profile, the earlier report is reused and nothing is paid twice. Uploads go to `TEMP_DIR/job-web-*` and are deleted when the check ends.
+- Page checks use the same pipeline as NATS jobs, including the plan, budget and providers. You can pick the profile on the page. Nothing is published to NATS. Reports stay in memory for an hour, at most 200 of them. If the same file is uploaded again with the same profile, the earlier report is reused and nothing is paid twice. Uploads go to `TEMP_DIR/job-web-*` and are deleted when the check ends.
 
 API: `GET /api/session`, `POST /api/login`, `POST /api/logout`, `GET /api/info`, `POST /api/checks` (multipart `file` and optional `profile`), `GET /api/checks`, `GET /api/checks/{id}`, `DELETE /api/checks/{id}`.
 
@@ -563,14 +572,14 @@ cmd/test.sh        # go vet and go test -race -count=1 ./...
 | Path | What it holds |
 |---|---|
 | `cmd/reporter/` | `main.go`: configuration, provider registration, health server, consumer |
-| `cmd/` | `Dockerfile` of the `air` image, `.env.example`, and the scripts: `lib.sh` (shared by the build and push scripts), `build.sh`, `push.sh`, `run.sh`, `services.sh`, `deploy.sh`, `job.sh`, `test.sh` |
+| `cmd/` | `Dockerfile` of the `air` image, `.env.example`, and the scripts: `lib.sh` (shared by the build and push scripts), `services/` (one push script per model image and `index.sh` with the progress), `build.sh`, `push.sh`, `run.sh`, `services.sh`, `deploy.sh`, `job.sh`, `test.sh` |
 | `client/` | The public Go client over NATS: send a job, read the reports and progress in the `models` types |
 | `models/` | The public contract: job, options, report, provider result, technical, music, summary, lyrics, embeddings, fingerprints, similarity, cost, usage |
 | `internal/config` | Every environment key, Docker secrets via `KEY_FILE`, validation |
 | `internal/nats` | JetStream consumer: ack after a confirmed publish, `InProgress`, backoff with jitter, payload limit, progress events |
 | `internal/storage` | NATS KV job locks and async ids, Object Store for paid provider results and reports |
 | `internal/jobs` | One job: validate, download, probe, plan, run, aggregate, assemble, clean up |
-| `internal/providers` | Provider interface, registry, profiles, privacy policy, runner (stages, budget, reuse, async), HTTP client |
+| `internal/providers` | Provider interface, registry, profiles, runner (stages, budget, reuse, async), HTTP client |
 | `internal/providers/*` | One package per external API; `local/` holds ffmpeg, chromaprint and the adapters of the model services |
 | `internal/aggregate` | Merges provider results into the technical, music, lyrics, structure and similarity blocks; builds the compact summary input |
 | `internal/audio` | ffprobe, the loudness, peak, silence, stereo and DC measurements, derived files (made once, shared) |
@@ -580,7 +589,7 @@ cmd/test.sh        # go vet and go test -race -count=1 ./...
 | `internal/health`, `internal/metrics`, `internal/logx` | `/health`, `/ready`, `/providers`, `/metrics`; Prometheus counters; redacting slog |
 | `internal/web` | The check page and its API |
 | `services/<name>/` | One local model each: Python server, Dockerfile, Go client (`client/`), command line tool (`cmd/`), README |
-| `config/` | `profiles.json`, `providers.json` and `providers.dev.json` (privacy and licensing policy), `pricing.json` |
+| `config/` | `profiles.json`, `pricing.json` |
 | `prompts/` | `music_reporter.md` (summary system prompt), `audio_analysis.md`, tag vocabularies (`genres.json` …) |
 | `schemas/` | `job.json`, `result.json`, `music_summary.json`, `audio_analysis.json`, `provider_result.json` |
 | `docker-compose.yml`, `docker-compose.gpu.yml` | NATS, `air` and the model services; the GPU override |
@@ -589,4 +598,4 @@ Adding a provider is one package and one `Register` line: see [Writing a provide
 
 ## Licences
 
-[LICENSES.md](LICENSES.md) lists the third-party components, models and weights AIR uses and what each licence means for commercial use. [PROVIDERS.md](PROVIDERS.md) covers the terms of the external APIs and how to approve a provider.
+[LICENSES.md](LICENSES.md) lists the third-party components, models and weights AIR uses and what each licence means for commercial use. [PROVIDERS.md](PROVIDERS.md) covers the state and the terms of the external APIs.

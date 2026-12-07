@@ -7,6 +7,8 @@ cmd/.env
 cmd/.env.*
 !cmd/.env.example
 !services/*/.env.example
+# the deploy with the server and its keys: cmd/deploy.example is the committed copy
+/cmd/deploy.sh
 *.bak
 *.pem
 *.key

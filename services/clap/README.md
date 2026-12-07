@@ -18,7 +18,7 @@ No external calls at runtime, no training, nothing is stored: the upload is a sp
 | Code | Hugging Face `transformers` 4.55.4 CLAP port (Apache-2.0); upstream [LAION-AI/CLAP](https://github.com/LAION-AI/CLAP) is CC0-1.0 |
 | Space | 512 dimensions, audio and text in the same space; 48 kHz mono, 10 second windows, non-fusion |
 
-The Apache-2.0 licence covers the weights. It says nothing about the rights to the audio the model was trained on (music and speech sets of LAION, see the model card); an administrator decides whether that is acceptable for commercial use before `commercial_allowed` is set in `config/providers.json`.
+The Apache-2.0 licence covers the weights. It says nothing about the rights to the audio the model was trained on (music and speech sets of LAION, see the model card); an administrator decides whether that is acceptable for commercial use before `CLAP_ENABLED=true`.
 
 **Do not use `laion/larger_clap_music`.** Its current revision on the Hub (`a0b4534a14f58e20944452dff00a22a06ce629d1`) holds untrained weights: every bias is zero, the batch norm statistics are at their initial values, every text gets the same vector and every track the same tags (checked 2026-12-03 by reading the tensors and by running tracks). The service refuses to start with such a checkpoint. The checkpoints of the same family that are trained and load with the same code: `laion/larger_clap_music_and_speech` (the default), `laion/larger_clap_general`; to change, rebuild with the `MODEL_ID` and `MODEL_REVISION` build args.
 

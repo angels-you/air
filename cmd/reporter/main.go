@@ -1,5 +1,5 @@
 // Command air runs the AIR music reporter: it reads the environment,
-// checks ffmpeg, loads the profiles, the provider policy, the prices, the
+// checks ffmpeg, loads the profiles, the prices, the
 // prompts and the schemas, registers every provider, cleans the temp
 // folder, starts the health server and pulls jobs from NATS until SIGTERM
 // or SIGINT.
@@ -166,17 +166,6 @@ func (a *app) build() error {
 		return err
 	}
 
-	// another policy than the default must exist: a typo would disable every provider
-	policyPath := cfg.Path(cfg.PolicyFile)
-	if cfg.PolicyFile != "providers.json" && !exists(policyPath) {
-		return fmt.Errorf("PROVIDERS_POLICY %s: not found in CONFIG_DIR %s", cfg.PolicyFile, cfg.ConfigDir)
-	}
-
-	policies, err := providers.LoadPolicies(policyPath)
-	if err != nil {
-		return err
-	}
-
 	prices, err := pricing.Load(cfg.Path("pricing.json"))
 	if err != nil {
 		return err
@@ -188,14 +177,8 @@ func (a *app) build() error {
 	}
 
 	a.registry = &providers.Registry{
-		Policies: policies,
-		Profiles: profiles,
-		Rules: providers.Rules{
-			CommercialMode:  cfg.CommercialMode,
-			NoTraining:      cfg.NoTraining,
-			AllowUnverified: cfg.AllowUnverified,
-			RawResults:      cfg.RawResults,
-		},
+		Profiles:   profiles,
+		RawResults: cfg.RawResults,
 	}
 
 	err = a.register()
@@ -385,7 +368,6 @@ func (a *app) start(ctx context.Context) error {
 		"version", cfg.AppVersion, "env", cfg.AppEnv, "worker_id", cfg.WorkerID,
 		"nats_in", cfg.NATS.In, "nats_out", cfg.NATS.Out, "consumer", cfg.NATS.Consumer,
 		"workers", cfg.Workers, "profile", cfg.DefaultProfile, "max_cost", cfg.MaxCost,
-		"commercial", cfg.CommercialMode, "unverified", cfg.AllowUnverified, "policy", cfg.PolicyFile,
 		"providers", strings.Join(a.registry.Enabled(), ","), "health_port", cfg.HealthPort, "page_port", cfg.Port)
 
 	return nil

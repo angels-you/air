@@ -16,8 +16,8 @@ model and version and must never be compared or averaged with each other (or wit
 
 - Code of `muq`: MIT.
 - **Weights of both models: CC BY-NC 4.0** (`LICENSE_weights` of the package and the `license: cc-by-nc-4.0`
-  field of both model cards, checked 2026-12-03). Non-commercial only. Under `COMMERCIAL_MODE=true` this
-  provider must stay disabled unless Tencent grants a separate licence. The embeddings and tags are derived
+  field of both model cards, checked 2026-12-03). Non-commercial only. AIR does not check this: keep
+  `MUQ_ENABLED=false` in a commercial service unless Tencent grants a separate licence. The embeddings and tags are derived
   from the weights; this wrapper grants no rights to them.
 - Text tower base `FacebookAI/xlm-roberta-base`: MIT.
 - The open MuQ was trained on the Million Song Dataset; its authors say it may not reach the numbers of the paper.

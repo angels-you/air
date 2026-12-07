@@ -12,7 +12,7 @@ The service does one thing: audio in, vectors out. It trains nothing, stores not
 | MERT code (`modeling_MERT.py`, `configuration_MERT.py` in the model repository; github.com/yizhilll/MERT) | Apache-2.0 for the GitHub code; the files in the Hugging Face repository carry no separate notice |
 | **MERT-v1-95M weights** | **CC BY-NC 4.0 — non-commercial only** |
 
-The weights may not be used in a commercial product without a separate agreement with the authors. Music Angels is a commercial service, so in `COMMERCIAL_MODE=true` this provider must stay disabled (`MERT_ENABLED=false`, and the provider policy in `config/providers.json` not approved) until that agreement exists. The vectors are derived from the weights: keep them out of commercial features too. The image built from this folder contains the weights and falls under the same restriction — do not publish it to a public registry as a commercially usable image.
+The weights may not be used in a commercial product without a separate agreement with the authors. Music Angels is a commercial service, so this provider must stay disabled (`MERT_ENABLED=false`) until that agreement exists. AIR does not check this. The vectors are derived from the weights: keep them out of commercial features too. The image built from this folder contains the weights and falls under the same restriction — do not publish it to a public registry as a commercially usable image.
 
 ## What it returns
 

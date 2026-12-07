@@ -31,8 +31,8 @@ func NewMERT(cfg ServiceConfig) *Service {
 
 // NewMERTWith is the mert service (services/mert): one music embedding
 // of the whole track from m-a-p/MERT-v1-95M and, when configured, one
-// per segment. The weights are CC BY-NC 4.0: the registry policy decides
-// whether the provider may run, the adapter never overrides it.
+// per segment. The weights are CC BY-NC 4.0 (non-commercial); it runs
+// whenever MERT_ENABLED is set.
 func NewMERTWith(cfg MERTConfig) *Service {
 
 	// client of the service; a bad url is reported by Check and ping

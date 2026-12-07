@@ -142,5 +142,5 @@ On macOS do not install `coremltools` or TensorFlow next to it: the service alwa
 ## Licences
 
 - basic-pitch code: Apache-2.0 (Copyright 2022 Spotify AB), `LICENSE` and `NOTICE` inside the wheel.
-- Model weights: shipped inside the same Apache-2.0 package and repository; upstream publishes no separate licence for them. The model was trained by Spotify on GuitarSet, MAESTRO, MedleyDB, iKala and Slakh, some of which are licensed for non-commercial research only. Whether that matters for commercial use of the weights is a legal question upstream does not answer: have it checked before `commercial_allowed` is set in `config/providers.json`.
+- Model weights: shipped inside the same Apache-2.0 package and repository; upstream publishes no separate licence for them. The model was trained by Spotify on GuitarSet, MAESTRO, MedleyDB, iKala and Slakh, some of which are licensed for non-commercial research only. Whether that matters for commercial use of the weights is a legal question upstream does not answer: have it checked before `BASICPITCH_ENABLED=true` in a commercial service.
 - ONNX Runtime: MIT. librosa, resampy: ISC. mir_eval, pretty_midi, mido: MIT. numpy, scipy, scikit-learn, numba: BSD. FFmpeg from Debian (GPL build) is used as a separate program.

@@ -134,8 +134,6 @@ const (
 	CodeInvalidEmbedding    = "invalid_embedding"
 	CodeProviderDisabled    = "provider_disabled"
 	CodeNotImplemented      = "integration_unavailable"
-	CodeUnverified          = "integration_unverified"
-	CodePolicyBlocked       = "policy_blocked"
 	CodeBudgetExceeded      = "budget_exceeded"
 	CodePriceUnknown        = "price_unknown"
 	CodeDependencyFailed    = "dependency_failed"

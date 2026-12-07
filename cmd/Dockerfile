@@ -70,8 +70,8 @@ LABEL org.opencontainers.image.title="air" \
 # every key has its default in the code (internal/config): the image sets
 # none. /tmp/reporter holds the audio of running jobs only; mount a volume
 # or tmpfs there (the model services get the audio over HTTP, nothing is shared).
-# Mount your own config/providers.json and config/pricing.json over
-# /etc/reporter/config to approve providers and set prices.
+# Mount your own config/pricing.json and config/profiles.json over
+# /etc/reporter/config to set prices and profiles.
 USER 10001:10001
 VOLUME ["/tmp/reporter"]
 # 8080 health and metrics; 11000 the check page when PORT=11000

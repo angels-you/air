@@ -1,6 +1,6 @@
 // Package acrcloud identifies released music with the ACRCloud
 // Identification API (protocol v1, HMAC-SHA1 signature): a short clip is
-// uploaded, so audio leaves and the policy decides.
+// uploaded, so audio leaves the service.
 package acrcloud
 
 import (

@@ -44,7 +44,7 @@ services:
       TEMP_DIR: /tmp/reporter
     volumes:
       - reporter-tmp:/tmp/reporter
-      # your approved policy and prices (see PROVIDERS.md):
+      # your prices and profiles (config/pricing.json, config/profiles.json):
       # - ./config:/etc/reporter/config:ro
     ports:
       - "8080:8080"

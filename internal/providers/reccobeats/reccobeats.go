@@ -2,7 +2,7 @@
 // ReccoBeats upload analysis (POST /v1/analysis/audio-features). The api
 // analyzes only the first 30 seconds of a file of at most 5 MB, so AIR
 // sends a 30 second mp3 clip of the middle of the track and records the
-// window. Audio leaves: the policy decides.
+// window. Audio leaves the service.
 package reccobeats
 
 import (

@@ -38,7 +38,7 @@ push:             ## make push VERSION=1.0.0
 	cmd/push.sh $(VERSION)
 
 push-models:      ## make push-models VERSION=1.0.0
-	cmd/services.sh push $(VERSION)
+	cmd/services/index.sh $(VERSION)
 
 up:
 	docker compose up -d nats air

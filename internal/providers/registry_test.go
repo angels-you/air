@@ -12,10 +12,6 @@ import (
 	"github.com/angels-you/air/models"
 )
 
-var verified = "2026-12-03"
-
-var okPolicy = Policy{Enabled: true, CommercialAllowed: true, NoTraining: true, UnreleasedAllowed: true, VerifiedAt: &verified}
-
 func profiles(t *testing.T) *Profiles {
 	t.Helper()
 	p, err := LoadProfiles(filepath.Join("..", "..", "config", "profiles.json"))
@@ -25,13 +21,11 @@ func profiles(t *testing.T) *Profiles {
 	return p
 }
 
-// registry has the providers of the shipped profiles, every one allowed
-// by the policy except gemini (commercial use not confirmed).
+// registry has the providers of the shipped profiles, every one enabled
+// except gemini (off in the configuration).
 func registry(t *testing.T) *Registry {
 	r := &Registry{
 		Profiles: profiles(t),
-		Policies: &Policies{Providers: map[string]Policy{}},
-		Rules:    Rules{CommercialMode: true, NoTraining: true},
 	}
 
 	local := Info{Kind: models.KindLocal, Verified: true, Free: true}
@@ -39,7 +33,6 @@ func registry(t *testing.T) *Registry {
 
 	add := func(name string, info Info, caps ...models.Capability) {
 		r.Register(&fake{name: name, info: info, caps: caps})
-		r.Policies.Providers[name] = okPolicy
 	}
 
 	add("ffmpeg", Info{Kind: models.KindLocal, Verified: true, Free: true, Required: true}, models.CapabilityTechnical)
@@ -51,11 +44,10 @@ func registry(t *testing.T) *Registry {
 	add("openai_audio", api, models.CapabilityGenre)
 	add("reccobeats", api, models.CapabilityTempo)
 	add("musicbrainz", Info{Kind: models.KindAPI, Verified: true, SendsData: true, Free: true}, models.CapabilityMetadata)
-	add("gemini", api, models.CapabilityGenre)
 	add("openai_summary", Info{Kind: models.KindAPI, Stage: StageAggregate, Verified: true, SendsData: true, Required: true}, models.CapabilityDescription)
 	add("openai_embeddings", Info{Kind: models.KindAPI, Stage: StageEmbed, Verified: true, SendsData: true}, models.CapabilityTextEmbedding)
 
-	r.Policies.Providers["gemini"] = Policy{Enabled: true, NoTraining: true}
+	r.Register(&fake{name: "gemini", off: true, info: api, caps: []models.Capability{models.CapabilityGenre}})
 	return r
 }
 
@@ -216,7 +208,7 @@ func TestPlanExclude(t *testing.T) {
 	}
 }
 
-func TestPlanJobProvidersCannotLoosenPolicy(t *testing.T) {
+func TestPlanJobProvidersCannotEnable(t *testing.T) {
 	r := registry(t)
 	plan, err := r.Plan(job(func(o *models.Options) { o.Providers = []string{" Gemini ", "clap", "clap", "mystery"} }), "standard")
 	if err != nil {
@@ -224,10 +216,10 @@ func TestPlanJobProvidersCannotLoosenPolicy(t *testing.T) {
 	}
 
 	if plan.Has("gemini") {
-		t.Fatal("options.providers enabled a policy-blocked provider")
+		t.Fatal("options.providers enabled a provider that is off")
 	}
 	g := refused(plan, "gemini")
-	if g == nil || g.Status != models.StatusSkipped || g.Error.Code != models.CodePolicyBlocked {
+	if g == nil || g.Status != models.StatusDisabled || g.Error.Code != models.CodeProviderDisabled {
 		t.Errorf("gemini refusal = %+v", g)
 	}
 
@@ -270,7 +262,7 @@ func TestPlanFull(t *testing.T) {
 		t.Errorf("full: run %v refused %d of %d", plan.Names(), len(plan.Refused), len(r.Names()))
 	}
 	if plan.Has("gemini") {
-		t.Error("full ran a blocked provider")
+		t.Error("full ran a provider that is off")
 	}
 }
 
@@ -281,9 +273,6 @@ func TestPlanAdmit(t *testing.T) {
 	r.Register(&fake{name: "badkey", checkErr: models.NewError(models.CodeInvalidCredentials, "bad", false, nil), info: Info{Verified: true}})
 	r.Register(&fake{name: "lyricsonly", caps: []models.Capability{models.CapabilityLyrics}, info: Info{Kind: models.KindLocal, Verified: true}})
 	r.Register(NewCyanite(PendingConfig{Enabled: true}))
-	for _, n := range []string{"off", "nokey", "badkey", "lyricsonly", "cyanite"} {
-		r.Policies.Providers[n] = okPolicy
-	}
 
 	plan, err := r.Plan(job(func(o *models.Options) {
 		o.Profile = "custom"
@@ -319,12 +308,8 @@ func TestPlanAdmit(t *testing.T) {
 
 func TestPlanRaw(t *testing.T) {
 	r := registry(t)
-	pol := r.Policies.Providers["librosa"]
-	pol.RawAllowed = true
-	r.Policies.Providers["librosa"] = pol
-
 	get := func(raw, global bool) map[string]bool {
-		r.Rules.RawResults = global
+		r.RawResults = global
 		plan, _ := r.Plan(job(func(o *models.Options) { o.Profile = "basic"; o.Raw = raw }), "standard")
 		out := map[string]bool{}
 		for _, p := range plan.Run {
@@ -333,7 +318,7 @@ func TestPlanRaw(t *testing.T) {
 		return out
 	}
 
-	if m := get(true, true); !m["librosa"] || m["ffmpeg"] {
+	if m := get(true, true); !m["librosa"] || !m["ffmpeg"] {
 		t.Errorf("raw allowed: %v", m)
 	}
 	if m := get(true, false); m["librosa"] {
@@ -356,95 +341,5 @@ func TestHealth(t *testing.T) {
 	}
 	if !slices.Equal(r.Enabled(), []string{"a", "c"}) {
 		t.Errorf("enabled = %v", r.Enabled())
-	}
-}
-
-func TestDecide(t *testing.T) {
-	sendsAudio := &fake{name: "p", info: Info{Kind: models.KindAPI, Verified: true, SendsAudio: true}}
-	sendsData := &fake{name: "p", info: Info{Kind: models.KindAPI, Verified: true, SendsData: true}}
-	localOne := &fake{name: "p", info: Info{Kind: models.KindLocal, Verified: true}}
-	unverified := &fake{name: "p", info: Info{Kind: models.KindAPI, SendsAudio: true}}
-
-	commercial := Rules{CommercialMode: true, NoTraining: true}
-	released := &models.Job{}
-	unreleased := &models.Job{Unreleased: true}
-
-	pol := func(m func(*Policy)) *Policies {
-		p := okPolicy
-		m(&p)
-		return &Policies{Providers: map[string]Policy{"p": p}}
-	}
-
-	cases := []struct {
-		name   string
-		pols   *Policies
-		p      Provider
-		job    *models.Job
-		rules  Rules
-		status models.Status
-		code   string
-	}{
-		{"all ok", pol(func(*Policy) {}), sendsAudio, unreleased, commercial, "", ""},
-		{"absent policy", &Policies{}, localOne, released, Rules{}, models.StatusDisabled, models.CodeProviderDisabled},
-		{"nil policies", nil, localOne, released, Rules{}, models.StatusDisabled, models.CodeProviderDisabled},
-		{"disabled", pol(func(p *Policy) { p.Enabled = false }), localOne, released, Rules{}, models.StatusDisabled, models.CodeProviderDisabled},
-		{"unverified", pol(func(*Policy) {}), unverified, released, commercial, models.StatusUnavailable, models.CodeUnverified},
-		{"unverified allowed", pol(func(*Policy) {}), unverified, released, Rules{CommercialMode: true, NoTraining: true, AllowUnverified: true}, "", ""},
-		{"commercial not allowed", pol(func(p *Policy) { p.CommercialAllowed = false }), localOne, released, commercial, models.StatusSkipped, models.CodePolicyBlocked},
-		{"commercial not verified", pol(func(p *Policy) { p.VerifiedAt = nil }), localOne, released, commercial, models.StatusSkipped, models.CodePolicyBlocked},
-		{"non commercial mode", pol(func(p *Policy) { p.CommercialAllowed = false; p.VerifiedAt = nil }), localOne, released, Rules{NoTraining: true}, "", ""},
-		{"training audio", pol(func(p *Policy) { p.NoTraining = false }), sendsAudio, released, commercial, models.StatusSkipped, models.CodePolicyBlocked},
-		{"training data", pol(func(p *Policy) { p.NoTraining = false }), sendsData, released, commercial, models.StatusSkipped, models.CodePolicyBlocked},
-		{"training local", pol(func(p *Policy) { p.NoTraining = false }), localOne, released, commercial, "", ""},
-		{"training rule off", pol(func(p *Policy) { p.NoTraining = false }), sendsAudio, released, Rules{CommercialMode: true}, "", ""},
-		{"unreleased audio", pol(func(p *Policy) { p.UnreleasedAllowed = false }), sendsAudio, unreleased, commercial, models.StatusSkipped, models.CodePolicyBlocked},
-		{"unreleased released", pol(func(p *Policy) { p.UnreleasedAllowed = false }), sendsAudio, released, commercial, "", ""},
-		{"unreleased data only", pol(func(p *Policy) { p.UnreleasedAllowed = false }), sendsData, unreleased, commercial, "", ""},
-		{"unreleased local", pol(func(p *Policy) { p.UnreleasedAllowed = false }), localOne, unreleased, commercial, "", ""},
-	}
-
-	for _, c := range cases {
-		status, err := c.pols.Decide(c.p, c.job, c.rules)
-		if c.code == "" {
-			if err != nil {
-				t.Errorf("%s: refused %s %v", c.name, status, err)
-			}
-			continue
-		}
-		if err == nil || status != c.status || err.Code != c.code {
-			t.Errorf("%s: %s %v, want %s %s", c.name, status, err, c.status, c.code)
-		}
-	}
-
-	// a provider without a Describer sends audio
-	plain := struct{ Provider }{&fake{name: "p"}}
-	if !Describe(plain).SendsAudio {
-		t.Error("default Info must send audio")
-	}
-}
-
-func TestLoadPolicies(t *testing.T) {
-	dir := t.TempDir()
-
-	p, err := LoadPolicies(filepath.Join(dir, "missing.json"))
-	if err != nil || len(p.Providers) != 0 {
-		t.Errorf("missing: %v", err)
-	}
-
-	bad := filepath.Join(dir, "bad.json")
-	os.WriteFile(bad, []byte(`{"providers":{"x":{"enabled":true,"verified_at":"yesterday"}}}`), 0o600)
-	if _, err := LoadPolicies(bad); err == nil {
-		t.Error("bad verified_at accepted")
-	}
-
-	shipped, err := LoadPolicies(filepath.Join("..", "..", "config", "providers.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !shipped.Get("ffmpeg").Enabled {
-		t.Error("shipped ffmpeg policy")
-	}
-	if shipped.Get("unknown-provider").Enabled {
-		t.Error("absent provider enabled")
 	}
 }

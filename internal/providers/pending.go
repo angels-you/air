@@ -9,7 +9,7 @@ import (
 // Pending is the connection point of an integration whose api could not
 // be implemented from public, verified documentation (contract only, or
 // not yet checked). It registers the provider with its configuration and
-// capabilities so the profiles and the policy know it, and always answers
+// capabilities so the profiles know it, and always answers
 // unavailable: it never sends audio and never fakes a result. Replacing
 // it with a real adapter changes nothing else.
 type Pending struct {

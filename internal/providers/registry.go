@@ -23,9 +23,9 @@ const (
 
 // Registry knows every provider of this instance, enabled or not.
 type Registry struct {
-	Policies *Policies
-	Rules    Rules
 	Profiles *Profiles
+	// RawResults is RAW_RESULTS: raw responses may go into a report that asks for them
+	RawResults bool
 
 	order []string
 	list  map[string]Provider
@@ -183,8 +183,8 @@ func (a *Plan) Has(name string) bool {
 var ErrProfile = errors.New("providers: invalid profile")
 
 // Plan decides which providers run for job: the profile (or the job
-// list), the mandatory stages, the exclusions, the configuration, the
-// policy and the capabilities the options ask for.
+// list), the mandatory stages, the exclusions, the configuration and the
+// capabilities the options ask for.
 func (a *Registry) Plan(job *models.Job, defaultProfile string) (*Plan, error) {
 	o := job.Options
 	name := o.Profile
@@ -257,7 +257,7 @@ func (a *Registry) Plan(job *models.Job, defaultProfile string) (*Plan, error) {
 		plan.Run = append(plan.Run, &Planned{
 			Provider: p,
 			Info:     Describe(p),
-			Raw:      a.Policies.Raw(n, a.Rules, o.Raw),
+			Raw:      o.Raw && a.RawResults,
 		})
 	}
 
@@ -282,11 +282,6 @@ func (a *Registry) admit(p Provider, job *models.Job) *models.ProviderResult {
 			}
 			return Skip(p, models.StatusUnavailable, code, e.Message)
 		}
-	}
-
-	status, err := a.Policies.Decide(p, job, a.Rules)
-	if err != nil {
-		return Skip(p, status, err.Code, err.Message)
 	}
 
 	// the options: a provider none of whose capabilities is wanted

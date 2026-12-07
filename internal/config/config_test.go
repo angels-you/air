@@ -82,13 +82,13 @@ func TestLoadEnvAndSecretFile(t *testing.T) {
 }
 
 func TestProductionRules(t *testing.T) {
-	clean(t, map[string]string{"APP_ENV": "production", "ALLOW_INSECURE_INPUT": "true", "NO_TRAINING_REQUIRED": "false"})
+	clean(t, map[string]string{"APP_ENV": "production", "ALLOW_INSECURE_INPUT": "true"})
 
 	_, err := Load()
 	if err == nil {
 		t.Fatal("production without hosts must fail")
 	}
-	for _, want := range []string{"ALLOWED_INPUT_HOSTS", "ALLOW_INSECURE_INPUT", "NO_TRAINING_REQUIRED"} {
+	for _, want := range []string{"ALLOWED_INPUT_HOSTS", "ALLOW_INSECURE_INPUT"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Fatalf("missing %s in %v", want, err)
 		}

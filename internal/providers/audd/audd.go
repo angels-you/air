@@ -1,6 +1,5 @@
 // Package audd identifies released music with AudD: a short clip of the
-// track is uploaded (audio leaves: the policy decides, never for
-// unreleased music without unreleased_allowed).
+// track is uploaded, so audio leaves the service.
 package audd
 
 import (

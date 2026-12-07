@@ -46,7 +46,7 @@ const (
 	StageEmbed                  // text embeddings of the summary and lyrics
 )
 
-// Info is the scheduling and policy description of a provider.
+// Info is the scheduling description of a provider.
 type Info struct {
 	Kind  models.Kind
 	Stage Stage

@@ -152,15 +152,7 @@ func setup(t *testing.T, openaiURL string) (*Pipeline, string) {
 		t.Fatal(err)
 	}
 
-	verified := "2026-12-03"
-	ok := providers.Policy{Enabled: true, CommercialAllowed: true, NoTraining: true, UnreleasedAllowed: true, VerifiedAt: &verified}
-	reg := &providers.Registry{
-		Profiles: profiles,
-		Policies: &providers.Policies{Providers: map[string]providers.Policy{
-			"ffmpeg": ok, "librosa": ok, "openai_summary": ok, "openai_embeddings": ok,
-		}},
-		Rules: providers.Rules{CommercialMode: true, NoTraining: true},
-	}
+	reg := &providers.Registry{Profiles: profiles}
 
 	tools := &audio.Tools{FFmpeg: "ffmpeg", FFprobe: "ffprobe"}
 	reg.Register(local.NewFFmpeg(local.FFmpegConfig{Enabled: true, Path: "ffmpeg", Probe: "ffprobe", Timeout: time.Minute}, tools))
@@ -468,12 +460,19 @@ func TestBudgetLimit(t *testing.T) {
 	}
 }
 
+// off is a provider switched off in the configuration.
+type off struct{ providers.Provider }
+
+// Enabled: never.
+func (off) Enabled() bool { return false }
+
 func TestRefusedSummaryIsPartialMusicReport(t *testing.T) {
 	tone := sine(t, "4")
 	src := files(t, map[string]string{"a.flac": tone})
 	oa := mockOpenAI(t, validSummary())
 	p, _ := setup(t, oa.srv.URL)
-	delete(p.Registry.Policies.Providers, "openai_summary") // not approved by the policy
+	summary, _ := p.Registry.Get("openai_summary")
+	p.Registry.Register(off{summary}) // off in the configuration
 
 	res := run(t, p, `{"job_id":"t6","url":"`+src.URL+`/a.flac","options":{"profile":"basic","exclude":["chromaprint"]}}`)
 	if res.Status != models.StatusPartial || res.Kind != "music_report" || res.Technical == nil {

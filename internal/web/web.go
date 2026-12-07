@@ -1,6 +1,6 @@
 // Package web is the check page of AIR: one embedded html page where a
 // person drops a track, AIR runs the same pipeline as a NATS job on it
-// (plan, privacy policy, budget, providers, summary) and shows the whole
+// (plan, budget, providers, summary) and shows the whole
 // report: technical, music, summary, lyrics, similar artists and tracks,
 // providers and cost, with the full JSON on demand.
 //
