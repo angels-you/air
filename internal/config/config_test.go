@@ -58,7 +58,6 @@ func TestLoadEnvAndSecretFile(t *testing.T) {
 		"CLAP_ENABLED":         "true",
 		"CLAP_SEGMENT_SECONDS": "5",
 		"WHISPER_MODEL":        "medium",
-		"ALLOWED_INPUT_HOSTS":  "a.example.com,b.example.com",
 		"NATS_ACK_WAIT":        "30s",
 	})
 
@@ -73,25 +72,11 @@ func TestLoadEnvAndSecretFile(t *testing.T) {
 	if !c.CLAP.Enabled || c.CLAP.SegmentSeconds != 5 || c.Whisper.Model != "medium" {
 		t.Fatalf("embedded: %+v %+v", c.CLAP, c.Whisper)
 	}
-	if len(c.AllowedInputHosts) != 2 || c.NATS.AckWait != 30*time.Second {
-		t.Fatalf("lists: %+v %v", c.AllowedInputHosts, c.NATS.AckWait)
+	if c.NATS.AckWait != 30*time.Second {
+		t.Fatalf("ack wait: %v", c.NATS.AckWait)
 	}
 	if len(c.Secrets()) != 1 {
 		t.Fatalf("secrets: %d", len(c.Secrets()))
-	}
-}
-
-func TestProductionRules(t *testing.T) {
-	clean(t, map[string]string{"APP_ENV": "production", "ALLOW_INSECURE_INPUT": "true"})
-
-	_, err := Load()
-	if err == nil {
-		t.Fatal("production without hosts must fail")
-	}
-	for _, want := range []string{"ALLOWED_INPUT_HOSTS", "ALLOW_INSECURE_INPUT"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Fatalf("missing %s in %v", want, err)
-		}
 	}
 }
 
@@ -137,7 +122,7 @@ func TestPage(t *testing.T) {
 		t.Fatalf("%+v %v", c, err)
 	}
 
-	clean(t, map[string]string{"APP_ENV": "prod", "ALLOWED_INPUT_HOSTS": "s.example.com", "PORT": "11000"})
+	clean(t, map[string]string{"APP_ENV": "prod", "PORT": "11000"})
 	_, err = Load()
 	if err == nil || !strings.Contains(err.Error(), "PASS is required") {
 		t.Fatalf("production page without PASS: %v", err)

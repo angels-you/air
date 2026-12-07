@@ -84,34 +84,6 @@ func TestPublicOnlyPrivateOnly(t *testing.T) {
 	}
 }
 
-func TestHostAllowed(t *testing.T) {
-	allowed := []string{"storage.example.com", " CDN.Example.org ", ""}
-
-	cases := map[string]bool{
-		"storage.example.com":          true,
-		"STORAGE.example.com":          true,
-		"storage.example.com.":         true,
-		"eu.storage.example.com":       true,
-		"a.b.cdn.example.org":          true,
-		"cdn.example.org":              true,
-		"example.com":                  false,
-		"evilstorage.example.com":      false,
-		"storage.example.com.evil.net": false,
-		"example.org":                  false,
-		"":                             false,
-	}
-
-	for host, want := range cases {
-		if got := HostAllowed(host, allowed); got != want {
-			t.Errorf("HostAllowed(%q) = %v, want %v", host, got, want)
-		}
-	}
-
-	if !HostAllowed("anything.net", nil) {
-		t.Error("an empty allowlist allows every host")
-	}
-}
-
 func TestRedactURL(t *testing.T) {
 	cases := map[string]string{
 		"https://user:pass@s3.example.com/bucket/song.flac?X-Amz-Signature=abc&X-Amz-Credential=k#frag": "https://s3.example.com/bucket/song.flac",

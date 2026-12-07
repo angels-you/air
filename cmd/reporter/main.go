@@ -225,10 +225,8 @@ func (a *app) build() error {
 		Runner:   a.runner,
 		Tools:    a.tools,
 		Downloader: &downloader.Downloader{
-			UserAgent:     "air/" + cfg.AppVersion,
-			MaxSize:       cfg.DownloadMaxSize,
-			AllowedHosts:  cfg.AllowedInputHosts,
-			AllowInsecure: cfg.AllowInsecureInput && cfg.AppEnv != "production",
+			UserAgent: "air/" + cfg.AppVersion,
+			MaxSize:   cfg.DownloadMaxSize,
 		},
 		JobSchema: jobSchema,
 		Summary:   a.summary,

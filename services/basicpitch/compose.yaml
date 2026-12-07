@@ -3,7 +3,7 @@ services:
     build: .
     image: angelsyou/air-basicpitch:${BASICPITCH_VERSION:-latest}
     ports:
-      - "127.0.0.1:${BASICPITCH_PORT:-18111}:8080"
+      - "127.0.0.1:${BASICPITCH_PORT:-20010}:8080"
     environment:
       ORT_DISABLE_TELEMETRY: "1"
       BASICPITCH_THREADS: ${BASICPITCH_THREADS:-4}

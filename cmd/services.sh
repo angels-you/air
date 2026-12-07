@@ -22,7 +22,7 @@
 # The images redistribute third party model weights: check their licences
 # before pushing to a public repository (LICENSES.md).
 # VERSION=dev by default. PUBLISH=1 also publishes each service on
-# 127.0.0.1:181xx for the cmd tools of services/<name>/cmd.
+# 127.0.0.1:20000 ... 20010 for the cmd tools of services/<name>/cmd.
 # All eleven together need about 9 GB idle and up to 16 GB while working:
 # on a small machine start a subset (cmd/services.sh up librosa clap whisper).
 set -euo pipefail
@@ -34,8 +34,8 @@ NETWORK=air-dev
 VERSION=${VERSION:-dev}
 
 # name -> host port with PUBLISH=1
-host()   { case "$1" in librosa) echo 18101 ;; clap) echo 18102 ;; demucs) echo 18103 ;; whisper) echo 18104 ;; essentia) echo 18105 ;;
-                        allinone) echo 18106 ;; musicnn) echo 18107 ;; mert) echo 18108 ;; muq) echo 18109 ;; panns) echo 18110 ;; basicpitch) echo 18111 ;; esac; }
+host()   { case "$1" in librosa) echo 20000 ;; clap) echo 20001 ;; demucs) echo 20002 ;; whisper) echo 20003 ;; essentia) echo 20004 ;;
+                        allinone) echo 20005 ;; musicnn) echo 20006 ;; mert) echo 20007 ;; muq) echo 20008 ;; panns) echo 20009 ;; basicpitch) echo 20010 ;; esac; }
 
 
 # GPU mode: which services have a GPU build, its tag, build args and run flags

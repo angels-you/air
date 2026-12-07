@@ -1,5 +1,5 @@
 # AIR: nats (JetStream), air (Go service) and the local model services (services/).
-#   cp cmd/.env.example cmd/.env    then set OPENAI_API_KEY, ALLOWED_INPUT_HOSTS ...
+#   cp cmd/.env.example cmd/.env    then set OPENAI_API_KEY, OPENAI_SUMMARY_MODEL ...
 #   docker compose up -d nats air
 #   docker compose --profile models up -d                      with every local model service
 #   docker compose --profile models up -d air-librosa air-clap  with some of them

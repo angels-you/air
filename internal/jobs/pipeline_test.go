@@ -198,7 +198,7 @@ func setup(t *testing.T, openaiURL string) (*Pipeline, string) {
 		Registry:   reg,
 		Runner:     &providers.Runner{Pricing: prices, StrictBudget: true, ProviderConcurrency: 4, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), CPU: 2, GPU: 1},
 		Tools:      tools,
-		Downloader: &downloader.Downloader{MaxSize: 50 << 20, AllowInsecure: true},
+		Downloader: &downloader.Downloader{MaxSize: 50 << 20},
 		JobSchema:  jobSchema,
 		Summary:    summary,
 		Log:        slog.New(slog.NewTextHandler(io.Discard, nil)),

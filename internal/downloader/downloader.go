@@ -1,7 +1,6 @@
-// Package downloader streams the presigned url of a job to a local file,
-// once per job, with SSRF protection: https only (http only in
-// development), allowed storage hosts only, every resolved address and
-// every redirect checked, at most 3 redirects, a hard size limit. Errors
+// Package downloader streams the url of a job to a local file, once per
+// job: any http or https address, public or private (the url is trusted
+// to come from the queue), at most 3 redirects, a hard size limit. Errors
 // never hold the url query (the presigned signature).
 package downloader
 
@@ -26,10 +25,8 @@ import (
 
 // Downloader is safe for concurrent use.
 type Downloader struct {
-	UserAgent     string
-	MaxSize       int64    // bytes, 0: no limit
-	AllowedHosts  []string // hosts or parent domains; empty: any public host
-	AllowInsecure bool     // http and private addresses: development and tests only
+	UserAgent string
+	MaxSize   int64 // bytes, 0: no limit
 
 	once   sync.Once
 	client *http.Client
@@ -54,9 +51,9 @@ func (a *Downloader) Download(ctx context.Context, rawURL, dst string) (info Inf
 		return info, models.NewError(models.CodeInvalidJob, "source url is not valid", false, nil)
 	}
 
-	err = a.Check(u)
-	if err != nil {
-		return
+	// the only rule: a url this client can read
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return info, models.NewError(models.CodeInvalidJob, "source url must be http or https", false, nil)
 	}
 
 	req, rerr := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
@@ -119,42 +116,15 @@ func (a *Downloader) Download(ctx context.Context, rawURL, dst string) (info Inf
 	return info, nil
 }
 
-// Check applies the scheme and host rules to the first url and every
-// redirect: no file://, ftp:// or other schemes, no credentials, no
-// literal private address, only allowed hosts.
-func (a *Downloader) Check(u *url.URL) error {
-	insecureHTTP := a.AllowInsecure && u.Scheme == "http"
-	ip := net.ParseIP(u.Hostname())
-
-	switch {
-	case u.Host == "":
-		return a.notAllowed("empty host")
-	case u.User != nil:
-		return a.notAllowed("credentials in the url")
-	case u.Scheme != "https" && !insecureHTTP:
-		return a.notAllowed("scheme " + u.Scheme)
-	case ip != nil && !a.AllowInsecure && !security.PublicIP(ip):
-		return a.notAllowed("private address")
-	case !security.HostAllowed(u.Hostname(), a.AllowedHosts):
-		return a.notAllowed("host " + u.Hostname())
-	}
-
-	return nil
-}
-
 // httpClient is the single client of the downloader.
 func (a *Downloader) httpClient() *http.Client {
 	a.once.Do(a.build)
 	return a.client
 }
 
-// build: no proxy, every connection checked after the dns lookup, every
-// redirect checked.
+// build: no proxy, at most 3 redirects.
 func (a *Downloader) build() {
 	dialer := &net.Dialer{Timeout: 15 * time.Second}
-	if !a.AllowInsecure {
-		dialer.Control = security.PublicOnly
-	}
 
 	transport := &http.Transport{
 		Proxy:                 nil,
@@ -169,13 +139,13 @@ func (a *Downloader) build() {
 	a.client = &http.Client{Transport: transport, CheckRedirect: a.redirect}
 }
 
-// redirect allows at most 3 hops, each by the rules of the first url.
+// redirect allows at most 3 hops.
 func (a *Downloader) redirect(req *http.Request, via []*http.Request) error {
 	if len(via) >= 3 {
 		return a.notAllowed("too many redirects")
 	}
 
-	return a.Check(req.URL)
+	return nil
 }
 
 // status maps the response code.
@@ -208,8 +178,6 @@ func (a *Downloader) failed(ctx context.Context, err error) error {
 		return models.NewError(models.CodeDownloadTimeout, "source download timed out", true, err)
 	case ctx.Err() != nil:
 		return models.NewError(models.CodeCancelled, "source download cancelled", true, err)
-	case errors.Is(err, security.ErrPrivateAddress):
-		return models.NewError(models.CodeSourceNotAllowed, "source url is not allowed: private address", false, err)
 	}
 
 	var typed *models.ProviderError

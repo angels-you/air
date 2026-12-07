@@ -45,7 +45,7 @@ AIR has no database and no job HTTP API. Its only state is in NATS: KV for job l
 ## How it works
 
 ```
-Music Angels API ──► NATS music.report.in ──► AIR: validate ─ download (SSRF-safe) ─ sha256 ─ ffprobe
+Music Angels API ──► NATS music.report.in ──► AIR: validate ─ download ─ sha256 ─ ffprobe
                                                  │
                              plan: profile + options + config + budget
                                                  │
@@ -75,7 +75,6 @@ This produces a technical report (ffmpeg, chromaprint, librosa) with no API key.
 git clone https://github.com/angels-you/air.git && cd air
 
 cp cmd/.env.example cmd/.env
-# edit cmd/.env: ALLOWED_INPUT_HOSTS=<the host of your audio URL>   (required when APP_ENV=production, the default)
 
 docker pull angelsyou/air              # or build it: SKIP_TESTS=1 cmd/build.sh
 cmd/services.sh build librosa          # the librosa model image, angelsyou/air-librosa:dev
@@ -123,7 +122,6 @@ docker run -d --name nats --network air nats:2-alpine -js
 
 docker run -d --name air --network air \
   -e NATS_URL=nats://nats:4222 \
-  -e ALLOWED_INPUT_HOSTS=storage.example.com \
   -v air-tmp:/tmp/reporter \
   -v "$PWD/config:/etc/reporter/config:ro" \
   --stop-timeout 75 \
@@ -131,7 +129,7 @@ docker run -d --name air --network air \
   angelsyou/air
 ```
 
-- **Environment.** Every key has a default in the code, and the image sets none. `NATS_URL` defaults to `nats://nats:4222`. `ALLOWED_INPUT_HOSTS` is required because `APP_ENV` defaults to `production`. Add `OPENAI_API_KEY` and `OPENAI_SUMMARY_MODEL` for the summary. Pass a whole file with `--env-file`; `docker run` takes its values literally, so the file must not quote values or put a comment after one.
+- **Environment.** Every key has a default in the code, and the image sets none. `NATS_URL` defaults to `nats://nats:4222`. Add `OPENAI_API_KEY` and `OPENAI_SUMMARY_MODEL` for the summary. Pass a whole file with `--env-file`; `docker run` takes its values literally, so the file must not quote values or put a comment after one.
 - **`/tmp/reporter`** holds the audio of running jobs only. Mount a volume or a tmpfs there. The folder belongs to uid 10001, the user of the image.
 - **`/etc/reporter/config`** holds `profiles.json` and `pricing.json`. The image ships every price as `null`. Mount your own folder with both files to set prices and profiles.
 - **Ports.** 8080 is health, readiness, provider state and metrics. 11000 is the check page when `PORT=11000` is set; publish it with `-p 11000:11000`.
@@ -181,16 +179,18 @@ GPU=1 cmd/services/index.sh 1.0.0         # the seven GPU builds: angelsyou/air-
 ### Deploy
 
 ```bash
-cp cmd/deploy.example cmd/deploy.sh    # once: set IP, NATS, the hosts and the keys at the top
-cmd/deploy.sh [version]                # default: latest
+cp cmd/deploy.example cmd/deploy.sh    # once: set IP, NATS and the keys at the top
+cmd/deploy.sh                          # the server of IP, over ssh
+cmd/deploy.sh 203.0.113.5              # another server
+cmd/deploy.sh local                    # this machine, without ssh
 ```
 
-`cmd/deploy.sh` is ignored by git, so the server and its keys stay local; [cmd/deploy.example](cmd/deploy.example) is the committed copy. Over ssh it starts the model containers, stops the running air container (the jobs get 75 seconds to finish), pulls `angelsyou/air:<version>`, starts it with `docker run` and prints the log and `/ready`.
+`cmd/deploy.sh` is ignored by git, so the server and its keys stay local; [cmd/deploy.example](cmd/deploy.example) is the committed copy. The file is self-contained: it needs neither the repository nor any other file, only docker on the target (and ssh to it). It starts the model containers, stops the running air container (the jobs get 75 seconds to finish), pulls `angelsyou/air:<VERSION>`, starts it with `docker run` and prints the log, `/ready` and the containers.
 
-- The settings are the variables at the top of the script; any other key of `cmd/.env.example` is one more `-e KEY='value'` line.
-- Health and metrics are published on `127.0.0.1:8080` of the server; the check page on `PORT` when it is set (with `PASS`).
-- `MODELS` lists the model services started on the server next to air (default: all eleven, about 16 GB of memory), from `angelsyou/air-<name>:<MODELS_VERSION>`. Each gets `<NAME>_ENABLED=true`; the ones left out get `false`. A model container that already runs the pulled image is left alone. The weights of essentia and muq are downloaded into their volumes before the first start.
-- The local `config/` folder is copied to the server and mounted over the one of the image, so a change of `config/pricing.json` or `config/profiles.json` applies on the next deploy without a new image.
+- **Keys.** Every external provider has its variables at the top. A provider with its key (or model, contact) set gets `<NAME>_ENABLED=true`; an empty one is off. Any other key of `cmd/.env.example` is one more `-e KEY='value'` line.
+- **Models.** `MODELS` lists the model services to run (default: all eleven, about 16 GB of memory) from `angelsyou/air-<name>:<MODELS_VERSION>`; the ones left out are switched off in air. A container that already runs the pulled image is left alone. The weights of essentia and muq are downloaded into their volumes before the first start.
+- **Ports.** The model services are published on the server from port 20000: librosa 20000, clap 20001, demucs 20002, whisper 20003, essentia 20004, allinone 20005, musicnn 20006, mert 20007, muq 20008, panns 20009, basicpitch 20010. `BIND` is the address (default `127.0.0.1`; `0.0.0.0` opens them to the network, and they have no password by default). air reaches them inside the docker network `air` by container name. Health and metrics of air are on `127.0.0.1:8080`; the check page on `PORT` when it is set (with `PASS`).
+- **Budget.** The script sets `REPORT_STRICT_BUDGET=false` (`STRICT_BUDGET`), because the image ships no prices; set it to `true` when your image has them.
 
 ## Run
 
@@ -211,7 +211,7 @@ cmd/run.sh stop                      # stops air, the model services and the loc
 ### Docker Compose
 
 ```bash
-cp cmd/.env.example cmd/.env             # set ALLOWED_INPUT_HOSTS, OPENAI_API_KEY, OPENAI_SUMMARY_MODEL ...
+cp cmd/.env.example cmd/.env             # set OPENAI_API_KEY, OPENAI_SUMMARY_MODEL ...
 docker compose up -d nats air            # the Go service alone: local models report "unavailable"
 docker compose --profile models up -d    # every local model service, or name some: air-librosa air-clap
 docker compose --profile weights run --rm essentia-weights   # once: the Essentia weights into their volume
@@ -254,7 +254,6 @@ The ones you must set:
 
 | Key | Why |
 |---|---|
-| `ALLOWED_INPUT_HOSTS` | Required in production: the storage hosts of the presigned URLs, comma separated |
 | `NATS_URL` (and `NATS_TOKEN`, or `NATS_USER` / `NATS_PASSWORD`, or `NATS_CREDS`) | The queue |
 | `OPENAI_API_KEY`, `OPENAI_SUMMARY_MODEL` | The summary. The model is not hard-coded. |
 | `config/pricing.json` | The prices of the paid providers (or `REPORT_STRICT_BUDGET=false`) |
@@ -272,8 +271,7 @@ Secrets can be set in the env files, in the environment, or as Docker secrets: `
 
 `APP_ENV` accepts `dev`, `stage`, `prod` and `test`. The long names `development`, `staging` and `production` also work. The default is `production`.
 
-- **prod** requires `ALLOWED_INPUT_HOSTS`, `ALLOW_INSECURE_INPUT=false`, and `PASS` when the check page is on.
-- **dev**, **stage** and **test** may read `http` and private addresses with `ALLOW_INSECURE_INPUT=true`.
+- **prod** requires `PASS` when the check page is on.
 
 The providers that run are the same in every environment: the enabled ones. Audio goes to every enabled external provider that has credentials, so test with synthetic or licensed audio, never with artists' music.
 
@@ -305,7 +303,7 @@ Published on `NATS_IN` (`music.report.in`):
 }
 ```
 
-- `job_id` and `url` are required. The URL must be `https` and on a host in `ALLOWED_INPUT_HOSTS`. AIR never logs it and never sends it to a provider.
+- `job_id` and `url` are required. The URL is `http` or `https` on any address, public or private: a job is trusted to come from the queue. AIR never logs it and never sends it to a provider.
 - `id` is your track id. It comes back in the report and in the progress events. `meta` is echoed back as is.
 - Omitted option flags are `true`. A job can ask for less than the configuration allows, never more. `options.providers` cannot enable a provider that the configuration has off, and `options.exclude` removes providers from this job.
 - `options.max_cost` can lower `REPORT_MAX_COST` but not raise it.
@@ -435,7 +433,7 @@ cmd/services.sh status              # state and health of every service
 cmd/services.sh stop [name...]      # stop and remove
 ```
 
-`VERSION` selects the image tag (default `dev`). `PUBLISH=1` also publishes each service on `127.0.0.1:181xx` for the command line tools in `services/<name>/cmd`. The containers run read-only, as a non-root user, without capabilities and with a memory limit.
+`VERSION` selects the image tag (default `dev`). `PUBLISH=1` also publishes each service on `127.0.0.1:20000` … `20010` for the command line tools in `services/<name>/cmd`. The containers run read-only, as a non-root user, without capabilities and with a memory limit.
 
 All eleven together need about 9 GB of memory idle and up to 16 GB while working. A full local report of a five-minute track takes about 12 minutes on 6 CPU cores; Demucs and Whisper are the long ones. On a small machine start a subset.
 
@@ -548,7 +546,7 @@ Labels never hold a job, track or artist. Logs are structured (`LOG_FORMAT=json`
 
 ## Security
 
-- **Download.** https only, the host allowlist, IP checks after DNS resolution and on every redirect (no private, loopback or link-local addresses), at most 3 redirects, and a size limit (`DOWNLOAD_MAX_SIZE`).
+- **Download.** The url of a job is not checked: any `http` or `https` address is read, private ones included. Whoever can publish to the queue can make AIR fetch any address it reaches, so keep the queue closed. The limits are 3 redirects and the file size (`DOWNLOAD_MAX_SIZE`).
 - **Audio.** The real format comes from ffprobe; AIR never trusts the extension or MIME. Duration limits apply (`AUDIO_MAX_DURATION`). ffmpeg runs with argument lists, never a shell, under timeouts.
 - **Containers.** Every image runs as a non-root user; `air` is uid 10001 on `scratch`. Compose runs `air` with a read-only root filesystem, and compose and `cmd/services.sh` run the model services read-only and without capabilities.
 - **Temp files.** Each job gets a private temp folder, removed on success, error, timeout, panic and shutdown. Stems are never kept.
@@ -583,7 +581,7 @@ cmd/test.sh        # go vet and go test -race -count=1 ./...
 | `internal/providers/*` | One package per external API; `local/` holds ffmpeg, chromaprint and the adapters of the model services |
 | `internal/aggregate` | Merges provider results into the technical, music, lyrics, structure and similarity blocks; builds the compact summary input |
 | `internal/audio` | ffprobe, the loudness, peak, silence, stereo and DC measurements, derived files (made once, shared) |
-| `internal/downloader`, `internal/security` | SSRF-safe download, redaction of secrets and presigned URLs |
+| `internal/downloader`, `internal/security` | The download of the source file; redaction of secrets and presigned URLs |
 | `internal/pricing` | Prices from `config/pricing.json`, cost of usage, atomic budget reservations |
 | `internal/embeddings`, `internal/similarity`, `internal/schema` | Vector checks; artist and track dedupe; JSON Schema validator |
 | `internal/health`, `internal/metrics`, `internal/logx` | `/health`, `/ready`, `/providers`, `/metrics`; Prometheus counters; redacting slog |

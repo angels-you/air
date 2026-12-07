@@ -1,15 +1,23 @@
 #!/usr/bin/env bash
-# deploy: starts air and its model services on a server over ssh with docker run.
-#   cp cmd/deploy.example cmd/deploy.sh     once; deploy.sh is gitignored: the keys stay local
-#   cmd/deploy.sh [version]                 default: latest
-# More settings: add -e KEY='value' lines to docker run (every key: cmd/.env.example).
+# deploy: air with its model services and every provider on one server,
+# with docker. The file needs nothing else: copy it anywhere and run it.
+#   ./deploy.sh              the server of IP below, over ssh
+#   ./deploy.sh 203.0.113.5  another server
+#   ./deploy.sh local        this machine, without ssh
+# A provider with its key (or model, contact) set is switched on; an empty
+# one is off. Every other setting of air: one more -e KEY='value' line in
+# docker run at the end.
 set -eu
 
+# --- the server ----------------------------------------------------------------
 IP=
+SSH_USER=root
 NAME=air
-VERSION=${1:-latest}
+# the tags of angelsyou/air and of angelsyou/air-<model>
+VERSION=latest
+MODELS_VERSION=latest
 
-# nats (JetStream) and its token; in a private network use the private address
+# --- nats (JetStream); in a private network use the private address -------------
 NATS=nats://10.0.0.1:4222
 NATS_TOKEN=
 # own subjects: two air with the same ones share one queue
@@ -17,97 +25,204 @@ JOBS=music.report.in
 DONE=music.report.out
 PROGRESS=music.report.progress
 
-# the storage hosts of the audio urls, comma separated (required in prod)
-HOSTS=storage.example.com
-
-# openai: the summary of the report
-OPENAI_KEY=
-OPENAI_MODEL=
-
+# --- the report ------------------------------------------------------------------
+# technical, local, basic, standard, advanced, full (every provider that is on)
+PROFILE=full
+# true: a paid provider without a price in the image (config/pricing.json) is skipped
+STRICT_BUDGET=false
 # the check page: empty PORT is no page; with a PORT the PASS is required
 PORT=
 PASS=
 
-# the model services started on the server next to air, one container each
-# (angelsyou/air-<name>); empty: none. All eleven need about 16 GB of memory:
-# leave the ones the server holds. essentia runs on linux/amd64 only.
+# --- the keys: every external provider -------------------------------------------
+# OpenAI: the summary of the report and the text embeddings (key + summary model)
+OPENAI_KEY=
+OPENAI_MODEL=
+# OpenAI on the audio itself and the lyrics: a model switches each on (gpt-transcribe)
+OPENAI_AUDIO_MODEL=
+OPENAI_TRANSCRIBE_MODEL=
+# Google Gemini (a paid tier key)
+GEMINI_KEY=
+GEMINI_MODEL=
+# Qwen Omni: Alibaba Model Studio (key, compatible-mode/v1 url, model)
+QWEN_KEY=
+QWEN_URL=
+QWEN_MODEL=
+# Qwen Omni on your own inference server (url, model)
+QWEN_LOCAL_URL=
+QWEN_LOCAL_MODEL=
+# Last.fm
+LASTFM_KEY=
+# AudD
+AUDD_KEY=
+# ACRCloud
+ACRCLOUD_HOST=
+ACRCLOUD_KEY=
+ACRCLOUD_SECRET=
+# MusicBrainz: no key, a contact (e-mail or url) is required by its rules
+MUSICBRAINZ_CONTACT=
+# ReccoBeats: no key; true or false
+RECCOBEATS=false
+# no adapter yet (contract-only apis): the key is kept, the provider answers "unavailable"
+CYANITE_KEY=
+BRIDGE_KEY=
+MUSIMAP_KEY=
+AIMS_KEY=
+MUSICATLAS_KEY=
+TRACKTAG_KEY=
+
+# --- the model services: one container each ---------------------------------------
+# the ones to run; empty: none. All eleven need about 16 GB of memory while
+# working. essentia runs on linux/amd64 only.
 MODELS="librosa clap demucs whisper essentia allinone musicnn mert muq panns basicpitch"
-MODELS_VERSION=latest
+# the address their ports (20000 ...) are published on; 0.0.0.0 opens them to the network
+BIND=127.0.0.1
 
-: "${IP:?set IP in cmd/deploy.sh}"
-PAGE=${PORT:+-p $PORT:$PORT}
+# model: the port on the server, the port inside the container, the memory
+# limit and the docker run flags of a service
+model() {
+  case "$1" in
+    librosa)    echo "20000 8091 2g --tmpfs /tmp:size=1g,mode=1777" ;;
+    clap)       echo "20001 8080 6g --tmpfs /tmp:size=1g,mode=1777" ;;
+    demucs)     echo "20002 8080 4g -v air-demucs-work:/work -e DEMUCS_WORK_DIR=/work --tmpfs /tmp:size=64m,mode=1777" ;;
+    whisper)    echo "20003 8080 4g -e ORT_DISABLE_TELEMETRY=1 -e HF_HUB_DISABLE_TELEMETRY=1 --tmpfs /tmp:size=1g" ;;
+    essentia)   echo "20004 8080 4g --platform linux/amd64 -v air-essentia-models:/models:ro -e ESSENTIA_MODELS_DIR=/models/essentia --tmpfs /tmp:size=1536m,mode=1777 --pids-limit 256" ;;
+    allinone)   echo "20005 8090 8g --tmpfs /tmp:size=256m --tmpfs /work:size=2g,uid=10001,gid=10001,mode=0700 -e ALLINONE_MAX_SECONDS=600" ;;
+    musicnn)    echo "20006 8090 3g --tmpfs /tmp:size=1g,mode=1777" ;;
+    mert)       echo "20007 8080 4g --tmpfs /tmp:size=1g,mode=1777" ;;
+    muq)        echo "20008 8090 8g -v air-muq-models:/models/muq:ro --tmpfs /tmp:size=1g,mode=1777" ;;
+    panns)      echo "20009 8080 4g -e PANNS_DEVICE=cpu -e PANNS_THREADS=4 -e PANNS_MAX_UPLOAD_MB=256 -e PANNS_MAX_AUDIO_SECONDS=1800 -e PANNS_WINDOW_SECONDS=10 -e PANNS_DECODE_TIMEOUT=120 -e PANNS_QUEUE_TIMEOUT=120 -e PANNS_UPLOAD_TIMEOUT=60 --tmpfs /tmp:size=512m,mode=1777" ;;
+    basicpitch) echo "20010 8080 3g -e ORT_DISABLE_TELEMETRY=1 --tmpfs /tmp:size=1g,mode=1777" ;;
+    *)          echo "no model $1" >&2; exit 1 ;;
+  esac
+}
+ALL="librosa clap demucs whisper essentia allinone musicnn mert muq panns basicpitch"
 
-cd "$(dirname "$0")/.."
-. cmd/services/lib.sh
+# ------------------------------------------------------------------------------------
+IP=${1:-$IP}
+: "${IP:?set IP at the top of the file, or: $0 <ip> | local}"
+if [ "$IP" = local ]; then
+  RUN="bash -s"
+  WORKER=$NAME-$(hostname)
+else
+  RUN="ssh $SSH_USER@$IP bash -s"
+  WORKER=$NAME-$IP
+fi
 
-# <NAME>_ENABLED of every model: true for the ones of MODELS
-ENABLED=""
-for n in "${ALL[@]}"; do
-  case " $MODELS " in *" $n "*) on=true ;; *) on=false ;; esac
-  ENABLED="$ENABLED -e $(echo "$n" | tr '[:lower:]' '[:upper:]')_ENABLED=$on"
-done
+# on: true when the value is set
+on() { if [ -n "$1" ]; then echo true; else echo false; fi; }
 
-# the commands of the model containers; one that runs the pulled image
-# already is left alone. essentia and muq keep their weights in a volume,
-# filled before the first start.
+# the model containers and their settings in air. A container that runs the
+# pulled image on its port already is left alone. essentia and muq keep their
+# weights in a volume, filled before the first start.
 START=""
-for n in $MODELS; do
-  known "$n" || { echo "no model $n (${ALL[*]})"; exit 1; }
+SERVICES=""
+for n in $ALL; do
+  key=$(echo "$n" | tr '[:lower:]' '[:upper:]')
+  case " $MODELS " in
+    *" $n "*) ;;
+    *) SERVICES="$SERVICES -e ${key}_ENABLED=false"; continue ;;
+  esac
+
+  # shellcheck disable=SC2046
+  set -- $(model "$n")
+  port=$1 inner=$2 memory=$3
+  shift 3
   img=angelsyou/air-$n:$MODELS_VERSION
-  p=$(platform "$n")
+  SERVICES="$SERVICES -e ${key}_ENABLED=true -e ${key}_URL=http://air-$n:$inner"
+
   fill=""
   case "$n" in
     essentia) fill="docker run --rm --platform linux/amd64 -v air-essentia-models:/models -e ESSENTIA_MODELS_DIR=/models/essentia --entrypoint python $img download.py" ;;
     muq)      fill="docker run --rm -v air-muq-models:/models/muq -e HF_HUB_OFFLINE=0 $img python -m app.download" ;;
   esac
+
   START="$START
-echo air-$n
+echo air-$n: $BIND:$port
 docker pull -q $img
-if [ \"\$(docker inspect -f '{{.Image}}' air-$n 2>/dev/null)\" != \"\$(docker image inspect -f '{{.Id}}' $img)\" ]; then
+if [ \"\$(docker inspect -f '{{.Image}}' air-$n 2>/dev/null)\" != \"\$(docker image inspect -f '{{.Id}}' $img)\" ] || ! docker port air-$n 2>/dev/null | grep -q \":$port\$\"; then
   $fill
   docker rm -f air-$n 2>/dev/null
-  docker run -d --name air-$n --network air ${p:+--platform $p} --restart=always --memory $(memory "$n") \\
+  docker run -d --name air-$n --network air -p $BIND:$port:$inner --restart=always --memory $memory \\
     --read-only --cap-drop ALL --security-opt no-new-privileges:true --init \\
-    $(extra "$n") $img
+    $* $img
 fi"
 done
+for n in $MODELS; do model "$n" >/dev/null; done
 
-# config/ (the prices, the profiles) goes to the server and is mounted over
-# the one of the image: a change applies without a new image
-ssh root@$IP "mkdir -p /root/$NAME"
-scp -rq config root@$IP:/root/$NAME/
+PAGE=${PORT:+-p $PORT:$PORT}
 
-ssh root@$IP << EOF
+$RUN << EOF
 docker network create air 2>/dev/null
 $START
+echo $NAME
 docker stop -t 75 $NAME 2>/dev/null
 docker rm -f $NAME 2>/dev/null
-docker pull angelsyou/air:$VERSION
+docker pull -q angelsyou/air:$VERSION
 docker run -d --restart=always \
     --network air \
     -p 127.0.0.1:8080:8080 $PAGE \
     -v $NAME-tmp:/tmp/reporter \
-    -v /root/$NAME/config:/etc/reporter/config:ro \
     --stop-timeout 75 \
     --log-opt max-size=50m --log-opt max-file=5 \
     -e APP_ENV=prod \
-    -e WORKER_ID=$NAME-$IP \
+    -e WORKER_ID=$WORKER \
     -e NATS_URL='$NATS' \
     -e NATS_TOKEN='$NATS_TOKEN' \
     -e NATS_IN=$JOBS \
     -e NATS_OUT=$DONE \
     -e NATS_PROGRESS=$PROGRESS \
-    -e ALLOWED_INPUT_HOSTS='$HOSTS' \
-    -e OPENAI_API_KEY='$OPENAI_KEY' \
-    -e OPENAI_SUMMARY_MODEL='$OPENAI_MODEL' \
+    -e REPORT_DEFAULT_PROFILE=$PROFILE \
+    -e REPORT_STRICT_BUDGET=$STRICT_BUDGET \
     -e PORT='$PORT' \
     -e PASS='$PASS' \
-    $ENABLED \
+    -e OPENAI_ENABLED=$(on "$OPENAI_KEY") \
+    -e OPENAI_API_KEY='$OPENAI_KEY' \
+    -e OPENAI_SUMMARY_MODEL='$OPENAI_MODEL' \
+    -e OPENAI_EMBEDDINGS_ENABLED=$(on "$OPENAI_KEY") \
+    -e OPENAI_AUDIO_ENABLED=$(on "$OPENAI_AUDIO_MODEL") \
+    -e OPENAI_AUDIO_MODEL='$OPENAI_AUDIO_MODEL' \
+    -e OPENAI_TRANSCRIBE_ENABLED=$(on "$OPENAI_TRANSCRIBE_MODEL") \
+    -e OPENAI_TRANSCRIBE_MODEL='$OPENAI_TRANSCRIBE_MODEL' \
+    -e GEMINI_ENABLED=$(on "$GEMINI_KEY") \
+    -e GEMINI_API_KEY='$GEMINI_KEY' \
+    -e GEMINI_MODEL='$GEMINI_MODEL' \
+    -e QWEN_ENABLED=$(on "$QWEN_KEY") \
+    -e QWEN_API_KEY='$QWEN_KEY' \
+    -e QWEN_BASE_URL='$QWEN_URL' \
+    -e QWEN_MODEL='$QWEN_MODEL' \
+    -e QWEN_LOCAL_ENABLED=$(on "$QWEN_LOCAL_URL") \
+    -e QWEN_LOCAL_URL='$QWEN_LOCAL_URL' \
+    -e QWEN_LOCAL_MODEL='$QWEN_LOCAL_MODEL' \
+    -e LASTFM_ENABLED=$(on "$LASTFM_KEY") \
+    -e LASTFM_API_KEY='$LASTFM_KEY' \
+    -e AUDD_ENABLED=$(on "$AUDD_KEY") \
+    -e AUDD_API_KEY='$AUDD_KEY' \
+    -e ACRCLOUD_ENABLED=$(on "$ACRCLOUD_KEY") \
+    -e ACRCLOUD_HOST='$ACRCLOUD_HOST' \
+    -e ACRCLOUD_ACCESS_KEY='$ACRCLOUD_KEY' \
+    -e ACRCLOUD_ACCESS_SECRET='$ACRCLOUD_SECRET' \
+    -e MUSICBRAINZ_ENABLED=$(on "$MUSICBRAINZ_CONTACT") \
+    -e MUSICBRAINZ_CONTACT='$MUSICBRAINZ_CONTACT' \
+    -e RECCOBEATS_ENABLED=$RECCOBEATS \
+    -e CYANITE_ENABLED=$(on "$CYANITE_KEY") \
+    -e CYANITE_API_KEY='$CYANITE_KEY' \
+    -e BRIDGE_ENABLED=$(on "$BRIDGE_KEY") \
+    -e BRIDGE_API_KEY='$BRIDGE_KEY' \
+    -e MUSIMAP_ENABLED=$(on "$MUSIMAP_KEY") \
+    -e MUSIMAP_API_KEY='$MUSIMAP_KEY' \
+    -e AIMS_ENABLED=$(on "$AIMS_KEY") \
+    -e AIMS_API_KEY='$AIMS_KEY' \
+    -e MUSICATLAS_ENABLED=$(on "$MUSICATLAS_KEY") \
+    -e MUSICATLAS_API_KEY='$MUSICATLAS_KEY' \
+    -e TRACKTAG_ENABLED=$(on "$TRACKTAG_KEY") \
+    -e TRACKTAG_API_KEY='$TRACKTAG_KEY' \
+    $SERVICES \
     --name $NAME \
     angelsyou/air:$VERSION
 sleep 5
 docker logs $NAME
 curl -s localhost:8080/ready
 echo
-docker ps --filter name=air --format '{{.Names}}: {{.Status}}'
+docker ps --filter name=air --format '{{.Names}}: {{.Status}} {{.Ports}}'
 EOF

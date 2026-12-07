@@ -8,12 +8,12 @@ The model (`nmp.onnx`, 230 KB) ships inside the `basic-pitch` wheel. Nothing is 
 
 ```sh
 docker compose up --build -d
-curl -fsS http://127.0.0.1:18111/readyz
+curl -fsS http://127.0.0.1:20010/readyz
 sh tests/smoke.sh                      # a sine C major scale must come back as C4..C5
 go run ./cmd/basicpitch -file song.wav -midi song.mid -notes song.notes.json
 ```
 
-The container listens on 8080 (other containers: `http://air-basicpitch:8080`); Compose publishes it on `127.0.0.1:18111` only. Keep it on a private network, set `BASICPITCH_API_KEY` when it is reachable by anything but AIR.
+The container listens on 8080 (other containers: `http://air-basicpitch:8080`); Compose publishes it on `127.0.0.1:20010` only. Keep it on a private network, set `BASICPITCH_API_KEY` when it is reachable by anything but AIR.
 
 Platforms: linux/amd64 and linux/arm64 (all pinned dependencies have wheels for both with Python 3.11). There is no GPU variant: the model is tiny, a 5 minute track takes 3–8 s on 4 CPU threads. Measured natively on a shared Apple Silicon machine: 3–8 s and about 0.5 GB RSS for 3.5–5.5 minute tracks, 114 s and 1.1 GB for a 28 minute file (note creation grows faster than the length). Compose limits the container to 3 GB.
 
@@ -134,7 +134,7 @@ Native run without Docker (what was verified, macOS arm64, Python 3.11):
 
 ```sh
 python3.11 -m venv venv && venv/bin/pip install -r requirements.txt && venv/bin/pip install --no-deps basic-pitch==0.4.0
-venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 18111 --workers 1
+venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 20010 --workers 1
 ```
 
 On macOS do not install `coremltools` or TensorFlow next to it: the service always uses ONNX, but the import of `basic_pitch` gets slower and noisier.

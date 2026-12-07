@@ -9,13 +9,11 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/angels-you/air/internal/security"
 	"github.com/angels-you/air/models"
 )
 
@@ -34,77 +32,26 @@ func noFile(t *testing.T, path string) {
 	}
 }
 
-func TestCheckSchemes(t *testing.T) {
+// TestDownloadSchemes: only http and https can be read; everything else
+// is an invalid job, not a retry.
+func TestDownloadSchemes(t *testing.T) {
+	dir := t.TempDir()
 	d := &Downloader{}
 
-	refused := []string{
-		"file:///etc/passwd",
-		"ftp://storage.example.com/song.flac",
-		"gopher://storage.example.com/x",
-		"http://storage.example.com/song.flac",
-		"https://user:pw@storage.example.com/song.flac",
-		"https://127.0.0.1/song.flac",
-		"https://10.0.0.1/song.flac",
-		"https://169.254.169.254/latest/meta-data",
-		"https://[::1]/song.flac",
-		"https:///nohost",
-	}
-	for _, raw := range refused {
-		u, err := url.Parse(raw)
-		if err != nil {
-			t.Fatal(err)
+	for i, raw := range []string{"file:///etc/passwd", "ftp://storage.example.com/song.flac", "gopher://storage.example.com/x", "/local/song.flac"} {
+		dst := filepath.Join(dir, "s"+string(rune('a'+i)))
+		_, err := d.Download(context.Background(), raw, dst)
+		if code(err) != models.CodeInvalidJob {
+			t.Errorf("%s: %v", raw, err)
 		}
-		if c := code(d.Check(u)); c != models.CodeSourceNotAllowed {
-			t.Errorf("%s: code %q, want source_not_allowed", raw, c)
-		}
-	}
-
-	ok, _ := url.Parse("https://storage.example.com/song.flac?X-Amz-Signature=x")
-	if err := d.Check(ok); err != nil {
-		t.Errorf("https public host: %v", err)
-	}
-
-	dev := &Downloader{AllowInsecure: true}
-	for _, raw := range []string{"http://127.0.0.1:9000/a.flac", "https://10.0.0.1/a.flac"} {
-		u, _ := url.Parse(raw)
-		if err := dev.Check(u); err != nil {
-			t.Errorf("AllowInsecure %s: %v", raw, err)
-		}
-	}
-	for _, raw := range []string{"file:///etc/passwd", "ftp://h/x"} {
-		u, _ := url.Parse(raw)
-		if dev.Check(u) == nil {
-			t.Errorf("AllowInsecure must still refuse %s", raw)
-		}
+		noFile(t, dst)
 	}
 }
 
-func TestCheckAllowedHosts(t *testing.T) {
-	d := &Downloader{AllowedHosts: []string{"storage.example.com", "cdn.example.org"}}
-
-	cases := map[string]bool{
-		"https://storage.example.com/a":        true,
-		"https://eu.storage.example.com/a":     true,
-		"https://x.cdn.example.org/a":          true,
-		"https://example.com/a":                false,
-		"https://storage.example.com.evil/a":   false,
-		"https://evil.com/storage.example.com": false,
-	}
-
-	for raw, want := range cases {
-		u, _ := url.Parse(raw)
-		err := d.Check(u)
-		if want && err != nil {
-			t.Errorf("%s refused: %v", raw, err)
-		}
-		if !want && code(err) != models.CodeSourceNotAllowed {
-			t.Errorf("%s allowed", raw)
-		}
-	}
-}
-
-func TestDownloadRefusesLoopback(t *testing.T) {
-	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+// TestDownloadAnyAddress: plain http, a loopback address and a name that
+// resolves to one are all read: the url of a job is trusted.
+func TestDownloadAnyAddress(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte("audio"))
 	}))
 	defer srv.Close()
@@ -112,38 +59,21 @@ func TestDownloadRefusesLoopback(t *testing.T) {
 	dir := t.TempDir()
 	d := &Downloader{}
 
-	// literal address
-	dst := filepath.Join(dir, "a")
-	_, err := d.Download(context.Background(), srv.URL+"/song.flac?sig=secret", dst)
-	if code(err) != models.CodeSourceNotAllowed {
-		t.Errorf("literal loopback: %v", err)
+	info, err := d.Download(context.Background(), srv.URL+"/song.flac?sig=secret", filepath.Join(dir, "a"))
+	if err != nil || info.Size != 5 {
+		t.Errorf("literal loopback: %+v %v", info, err)
 	}
-	noFile(t, dst)
 
-	// a name that resolves to loopback: refused by the dialer after dns
 	_, port, _ := net.SplitHostPort(srv.Listener.Addr().String())
-	dst = filepath.Join(dir, "b")
-	_, err = d.Download(context.Background(), "https://localhost:"+port+"/song.flac?sig=secret", dst)
-	if code(err) != models.CodeSourceNotAllowed || !errors.Is(err, security.ErrPrivateAddress) {
-		t.Errorf("localhost after dns: %v", err)
-	}
-	if strings.Contains(err.Error(), "secret") {
-		t.Errorf("error holds the url query: %v", err)
-	}
-	noFile(t, dst)
-
-	// plain http without AllowInsecure
-	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
-	defer plain.Close()
-	_, err = d.Download(context.Background(), plain.URL, filepath.Join(dir, "c"))
-	if code(err) != models.CodeSourceNotAllowed {
-		t.Errorf("http: %v", err)
+	info, err = d.Download(context.Background(), "http://localhost:"+port+"/song.flac?sig=secret", filepath.Join(dir, "b"))
+	if err != nil || info.Size != 5 {
+		t.Errorf("localhost: %+v %v", info, err)
 	}
 }
 
 // pinned is a downloader whose connections all go to srv, so a public
-// looking first url reaches the test server and the redirect rules can
-// be checked with AllowInsecure=false.
+// looking first url reaches the test server and the redirects can be
+// checked.
 func pinned(d *Downloader, srv *httptest.Server) {
 	d.once.Do(func() {})
 	addr := srv.Listener.Addr().String()
@@ -174,31 +104,9 @@ func TestDownloadRedirects(t *testing.T) {
 
 	dir := t.TempDir()
 
-	refused := []string{
-		"https://127.0.0.1/song.flac",
-		"https://10.0.0.8/song.flac",
-		"https://169.254.169.254/latest/meta-data",
-		"http://storage.example.com/song.flac",
-		"file:///etc/passwd",
-		"https://evil.example.net/song.flac",
-	}
-
-	for i, to := range refused {
-		target = to
-		d := &Downloader{AllowedHosts: []string{"storage.example.com"}}
-		pinned(d, srv)
-
-		dst := filepath.Join(dir, "r"+string(rune('a'+i)))
-		_, err := d.Download(context.Background(), "https://storage.example.com/redirect", dst)
-		if code(err) != models.CodeSourceNotAllowed {
-			t.Errorf("redirect to %s: %v", to, err)
-		}
-		noFile(t, dst)
-	}
-
-	// an allowed redirect is followed
+	// a redirect to another host is followed
 	target = "https://eu.storage.example.com/song.flac"
-	d := &Downloader{AllowedHosts: []string{"storage.example.com"}}
+	d := &Downloader{}
 	pinned(d, srv)
 	info, err := d.Download(context.Background(), "https://storage.example.com/redirect", filepath.Join(dir, "ok"))
 	if err != nil || info.Size != int64(len("audio data")) {
@@ -226,7 +134,7 @@ func TestDownloadSuccessAndHash(t *testing.T) {
 	defer srv.Close()
 
 	dst := filepath.Join(t.TempDir(), "original.flac")
-	d := &Downloader{AllowInsecure: true, UserAgent: "air-test", MaxSize: int64(len(body))}
+	d := &Downloader{UserAgent: "air-test", MaxSize: int64(len(body))}
 
 	info, err := d.Download(context.Background(), srv.URL+"/song.flac", dst)
 	if err != nil {
@@ -271,7 +179,7 @@ func TestDownloadMaxSize(t *testing.T) {
 	defer chunked.Close()
 
 	dir := t.TempDir()
-	d := &Downloader{AllowInsecure: true, MaxSize: 1000}
+	d := &Downloader{MaxSize: 1000}
 
 	for i, u := range []string{srv.URL, chunked.URL} {
 		dst := filepath.Join(dir, string(rune('a'+i)))
@@ -301,7 +209,7 @@ func TestDownloadStatus(t *testing.T) {
 	defer srv.Close()
 
 	dir := t.TempDir()
-	d := &Downloader{AllowInsecure: true}
+	d := &Downloader{}
 
 	cases := map[string]string{
 		"/expired": models.CodeSourceExpired,
@@ -336,7 +244,7 @@ func TestDownloadCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	d := &Downloader{AllowInsecure: true}
+	d := &Downloader{}
 	_, err := d.Download(ctx, srv.URL, filepath.Join(t.TempDir(), "x"))
 	if code(err) != models.CodeCancelled {
 		t.Errorf("cancelled: %v", err)

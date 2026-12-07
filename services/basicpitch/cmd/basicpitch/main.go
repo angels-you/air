@@ -16,7 +16,7 @@ import (
 
 // main runs the tool.
 func main() {
-	base := flag.String("url", "http://127.0.0.1:18111", "Basic Pitch service URL")
+	base := flag.String("url", "http://127.0.0.1:20010", "Basic Pitch service URL")
 	file := flag.String("file", "", "Audio file")
 	midi := flag.String("midi", "", "Write the MIDI file here")
 	notes := flag.String("notes", "", "Write the note list (JSON) here")

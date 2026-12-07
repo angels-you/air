@@ -66,9 +66,9 @@ func PublicIP(ip net.IP) bool {
 	return true
 }
 
-// PublicOnly is a net.Dialer Control that refuses private addresses: it
-// runs after the dns lookup on the address really dialed, so dns
-// rebinding cannot bypass it.
+// PublicOnly is a net.Dialer Control that refuses private addresses (the
+// external apis of the providers): it runs after the dns lookup on the
+// address really dialed, so dns rebinding cannot bypass it.
 func PublicOnly(network, address string, _ syscall.RawConn) error {
 	host, _, err := net.SplitHostPort(address)
 	if err != nil {
@@ -103,35 +103,11 @@ func PrivateOnly(network, address string, _ syscall.RawConn) error {
 	return nil
 }
 
-// ErrPrivateAddress is a download to a private address.
+// ErrPrivateAddress is an external api on a private address.
 var ErrPrivateAddress = errors.New("security: the address is private")
 
 // ErrPublicAddress is a local worker on a public address.
 var ErrPublicAddress = errors.New("security: a local worker must be on a private network")
-
-// HostAllowed reports whether host is one of allowed or a subdomain of
-// one; any host when allowed is empty.
-func HostAllowed(host string, allowed []string) bool {
-	if len(allowed) == 0 {
-		return true
-	}
-
-	host = strings.ToLower(strings.TrimSuffix(host, "."))
-	for _, h := range allowed {
-		h = strings.ToLower(strings.TrimSpace(h))
-
-		switch {
-		case h == "":
-			continue
-		case host == h:
-			return true
-		case strings.HasSuffix(host, "."+h):
-			return true
-		}
-	}
-
-	return false
-}
 
 // RedactURL is the url without credentials, query and fragment.
 func RedactURL(raw string) string {

@@ -50,12 +50,10 @@ type Config struct {
 	GPUConcurrency      int `env:"GPU_CONCURRENCY"`      // local gpu inference of the instance
 
 	// download and audio
-	DownloadTimeout    time.Duration `env:"DOWNLOAD_TIMEOUT"`
-	DownloadMaxSize    int64         `env:"DOWNLOAD_MAX_SIZE"`  // bytes
-	AudioMaxDuration   float64       `env:"AUDIO_MAX_DURATION"` // seconds
-	AllowedInputHosts  []string      `env:"ALLOWED_INPUT_HOSTS"`
-	AllowInsecureInput bool          `env:"ALLOW_INSECURE_INPUT"`
-	FFprobe            string        `env:"FFPROBE_PATH"`
+	DownloadTimeout  time.Duration `env:"DOWNLOAD_TIMEOUT"`
+	DownloadMaxSize  int64         `env:"DOWNLOAD_MAX_SIZE"`  // bytes
+	AudioMaxDuration float64       `env:"AUDIO_MAX_DURATION"` // seconds
+	FFprobe          string        `env:"FFPROBE_PATH"`
 
 	// http of the providers
 	HTTPTimeout    time.Duration `env:"HTTP_TIMEOUT"`
@@ -276,8 +274,7 @@ func (a *Config) derive() {
 	}
 
 	// a test or development instance may reach mock servers
-	insecure := a.AllowInsecureInput && a.AppEnv != "production"
-	if insecure {
+	if a.AppEnv != "production" {
 		a.OpenAI.Insecure = a.OpenAI.Insecure || strings.HasPrefix(a.OpenAI.BaseURL, "http://")
 	}
 }
@@ -382,7 +379,6 @@ func (a *Config) Validate() error {
 	}
 
 	errs = append(errs, a.validateDirs()...)
-	errs = append(errs, a.validateSecurity()...)
 	errs = append(errs, a.NATS.validate()...)
 	errs = append(errs, a.OpenAI.Validate()...)
 
@@ -411,30 +407,6 @@ func (a *Config) validateDirs() (errs []error) {
 		if dir == "" {
 			errs = append(errs, fmt.Errorf("config: %s is required", key))
 		}
-	}
-
-	return
-}
-
-// validateSecurity: production downloads only from named hosts, over
-// https.
-func (a *Config) validateSecurity() (errs []error) {
-	for _, h := range a.AllowedInputHosts {
-		if strings.TrimSpace(h) == "" || strings.ContainsAny(h, "/:@ ") {
-			errs = append(errs, fmt.Errorf("config: ALLOWED_INPUT_HOSTS: %q is not a host name", h))
-		}
-	}
-
-	if a.AppEnv != "production" {
-		return
-	}
-
-	if len(a.AllowedInputHosts) == 0 {
-		errs = append(errs, errors.New("config: ALLOWED_INPUT_HOSTS is required in production: the storage hosts of the presigned urls"))
-	}
-
-	if a.AllowInsecureInput {
-		errs = append(errs, errors.New("config: ALLOW_INSECURE_INPUT must be false in production"))
 	}
 
 	return

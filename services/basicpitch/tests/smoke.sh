@@ -1,7 +1,7 @@
 #!/bin/sh
 # Smoke test of a running service: a C major scale of sine tones must come back as its notes.
 set -eu
-BASE_URL=${BASICPITCH_URL:-http://127.0.0.1:18111}
+BASE_URL=${BASICPITCH_URL:-http://127.0.0.1:20010}
 AUTH="Authorization: Bearer ${BASICPITCH_API_KEY:-}"
 D=$(mktemp -d)
 trap 'rm -rf "$D"' EXIT
