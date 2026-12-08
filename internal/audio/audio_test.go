@@ -156,6 +156,55 @@ func TestParseProbeInvalid(t *testing.T) {
 	}
 }
 
+// binary tags are not tags: the private frames of DJ software and taggers
+func TestText(t *testing.T) {
+	cases := []struct {
+		key, value string
+		want       bool
+	}{
+		{"title", "It's All Right", true},
+		{"lyrics-eng", "line one\nline two\r\n\tthree", true},
+		{"comment", `a path C:\x1 with one escape`, true},
+		{"itunsmpb", " 00000000 00000210 000007E8 00000000009B8BD8", true},
+		{"artist", "Земфира", true},
+		{"id3v2_priv.traktor4", `DMRT\x8d\x86\x01\x00\x02`, false},
+		{"id3v2_priv.http://www.cdtag.com", `\x01\x01@<\xb3\x00`, false},
+		{"id3v2_priv.www.amazon.com", "plain text owner data", false},
+		{"comment", `ATADE\x86\x01\x00\x18`, false},
+		{"comment", "bell\x07", false},
+		{"comment", "bad \xff utf8", false},
+		{"comment", "   ", false},
+	}
+
+	for _, c := range cases {
+		if got := Text(c.key, c.value); got != c.want {
+			t.Errorf("Text(%q, %q) = %v, want %v", c.key, c.value, got, c.want)
+		}
+	}
+}
+
+// a file tagged by Traktor and CDTag keeps only its readable tags
+func TestProbeDropsBinaryTags(t *testing.T) {
+	path := lavfi(t, "tagged.mp3", "-f", "lavfi", "-i", "sine=frequency=440:duration=1",
+		"-metadata", `id3v2_priv.traktor4=DMRT\x8d\x86\x01\x00\x02\x00\x00\x00RDH`,
+		"-metadata", `id3v2_priv.http://www.cdtag.com=\x01\x01@<\xb3\x00`,
+		"-metadata", "title=Synthetic Tone", "-c:a", "libmp3lame")
+
+	p, err := (&Tools{FFmpeg: "ffmpeg", FFprobe: "ffprobe"}).Probe(context.Background(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if p.Tags["title"] != "Synthetic Tone" {
+		t.Errorf("title lost: %v", p.Tags)
+	}
+	for k := range p.Tags {
+		if strings.HasPrefix(k, "id3v2_priv.") {
+			t.Errorf("binary tag kept: %s = %q", k, p.Tags[k])
+		}
+	}
+}
+
 // the real ffprobe, not the extension, decides the format
 func TestProbeIgnoresExtension(t *testing.T) {
 	path := lavfi(t, "song.mp3", "-f", "lavfi", "-i", "sine=frequency=440:duration=1", "-c:a", "flac", "-f", "flac")

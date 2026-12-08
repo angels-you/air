@@ -11,8 +11,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"os/exec"
+	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/angels-you/air/models"
 )
@@ -166,13 +169,16 @@ func ParseProbe(data []byte) (*Probe, error) {
 		}
 	}
 
-	// tags: the container first, the stream fills the gaps
+	// tags: the container first, the stream fills the gaps; binary ones are left out
 	for k, v := range out.Format.Tags {
-		p.Tags[strings.ToLower(k)] = v
+		k = strings.ToLower(k)
+		if Text(k, v) {
+			p.Tags[k] = v
+		}
 	}
 	for k, v := range s.Tags {
 		k = strings.ToLower(k)
-		if _, ok := p.Tags[k]; !ok {
+		if _, ok := p.Tags[k]; !ok && Text(k, v) {
 			p.Tags[k] = v
 		}
 	}
@@ -192,6 +198,28 @@ func ParseProbe(data []byte) (*Probe, error) {
 	}
 
 	return p, nil
+}
+
+// escaped is a byte ffprobe could not print, written as \xNN.
+var escaped = regexp.MustCompile(`\\x[0-9a-fA-F]{2}`)
+
+// Text reports a tag a person can read. Left out: the private frames of
+// other programs (id3v2_priv.traktor4, id3v2_priv.http://www.cdtag.com:
+// binary data ffprobe prints as \xNN escapes), any other value with two
+// or more such escapes, invalid UTF-8, control characters other than
+// tab and new line, and empty values.
+func Text(key, value string) bool {
+	if strings.HasPrefix(key, "id3v2_priv.") || strings.TrimSpace(value) == "" || !utf8.ValidString(value) {
+		return false
+	}
+
+	for _, r := range value {
+		if unicode.IsControl(r) && r != '\t' && r != '\n' && r != '\r' {
+			return false
+		}
+	}
+
+	return len(escaped.FindAllStringIndex(value, 2)) < 2
 }
 
 // container sets Format, Ext and MIME from the ffprobe format list and
