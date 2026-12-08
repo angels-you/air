@@ -76,7 +76,7 @@ func (a *Gemini) Capabilities() []models.Capability {
 // Info: request shape from search summaries of the docs: unverified.
 func (a *Gemini) Info() providers.Info {
 	return providers.Info{
-		Kind: models.KindAPI, Stage: providers.StageAnalyze, AfterAny: providers.StructureLocal,
+		Kind: models.KindAPI, Stage: providers.StageAnalyze, After: []string{providers.Condense}, AfterAny: providers.StructureLocal,
 		Audio: []audio.Spec{spec}, SendsAudio: true, Verified: false, Timeout: a.cfg.Timeout,
 	}
 }
@@ -123,7 +123,7 @@ type answer struct {
 
 // Analyze sends the clip inline.
 func (a *Gemini) Analyze(ctx context.Context, req *providers.Request) (*models.ProviderResult, error) {
-	f, err := multimodal.Clip(ctx, req, a.cfg.MaxDuration, a.cfg.Window, spec)
+	f, err := multimodal.Clip(ctx, req, a.Name(), a.cfg.MaxDuration, a.cfg.Window, spec)
 	if err != nil {
 		return nil, err
 	}
@@ -172,7 +172,7 @@ func (a *Gemini) Analyze(ctx context.Context, req *providers.Request) (*models.P
 	r.Model = a.cfg.Model
 	r.Version = out.ModelVersion
 	r.AudioSeconds = providers.Seconds(f.Duration)
-	r.Segments = []models.AnalyzedSegment{{Start: f.Spec.Start, End: f.Spec.Start + f.Duration, Label: "clip"}}
+	r.Segments = f.Analyzed("clip")
 
 	if m := out.UsageMetadata; m != nil {
 		u := &models.Usage{InputTokens: m.PromptTokenCount, OutputTokens: m.CandidatesTokenCount + m.ThoughtsTokenCount, AudioSeconds: f.Duration, Requests: 1}

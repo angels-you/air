@@ -34,6 +34,9 @@ var clapDictionaries = []string{"genres", "moods", "instruments", "vocals", "act
 // pooled over windows, optional window embeddings and zero-shot tags.
 // The service embeds the label prompts once and keeps them in memory, so
 // sending the dictionaries with every track costs nothing after the first.
+// It reads the condensed version of the track when there is one, unless
+// CLAP_RETURN_SEGMENTS is set: the vector of a window belongs to its
+// place in the track, so the windows are those of the whole track.
 func NewCLAP(cfg CLAPConfig) *Service {
 	var (
 		once    sync.Once
@@ -46,7 +49,7 @@ func NewCLAP(cfg CLAPConfig) *Service {
 		return clap.New(cfg.URL, cfg.APIKey, &http.Client{})
 	}
 
-	return &Service{
+	s := &Service{
 		name: "clap", cfg: cfg.ServiceConfig, verified: true,
 		caps: []models.Capability{models.CapabilityGenre, models.CapabilityMood, models.CapabilityInstruments, models.CapabilityVocals, models.CapabilityAudioEmbedding},
 		spec: audio.WAV48Mono,
@@ -100,6 +103,12 @@ func NewCLAP(cfg CLAPConfig) *Service {
 			return out, nil
 		},
 	}
+
+	if !cfg.ReturnSegments {
+		s.after, s.input = []string{providers.Condense}, condensed
+	}
+
+	return s
 }
 
 // clapPrompts is the folder of the zero-shot dictionaries.

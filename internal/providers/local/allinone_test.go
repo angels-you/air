@@ -281,7 +281,7 @@ func TestAllInOneService(t *testing.T) {
 	f := &audio.File{Path: file("audio_44100_stereo.wav"), Spec: audio.WAV44Stereo, Duration: 338.36}
 	req := &providers.Request{Dir: dir}
 
-	if a.Name() != "allinone" || a.Info().Audio[0] != audio.WAV44Stereo || a.Info().After[0] != "demucs" || a.Check() != nil {
+	if a.Name() != "allinone" || a.Info().Audio[0].Name() != audio.WAV44Stereo.Name() || a.Info().After[0] != "demucs" || a.Check() != nil {
 		t.Fatalf("%+v", a.Info())
 	}
 

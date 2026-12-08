@@ -8,16 +8,16 @@
     },
     "local": {
       "description": "Local music analysis (every active local model) plus the OpenAI Summary. Local means local analysis, not zero external requests.",
-      "providers": ["ffmpeg", "chromaprint", "librosa", "clap", "demucs", "whisper", "allinone", "songformer", "essentia", "musicnn", "mert", "muq", "panns", "basicpitch", "qwen_local", "openai_summary", "openai_embeddings"]
+      "providers": ["ffmpeg", "chromaprint", "librosa", "clap", "demucs", "whisper", "allinone", "songformer", "essentia", "musicnn", "mert", "muq", "panns", "basicpitch", "condense", "qwen_local", "openai_summary", "openai_embeddings"]
     },
     "basic": {
       "description": "FFmpeg, Librosa, Chromaprint, OpenAI Summary and OpenAI Embeddings.",
       "providers": ["ffmpeg", "librosa", "chromaprint", "openai_summary", "openai_embeddings"]
     },
     "standard": {
-      "description": "Basic plus CLAP, OpenAI Audio, Whisper, ReccoBeats and MusicBrainz.",
+      "description": "Basic plus CLAP, OpenAI Audio, Whisper, ReccoBeats and MusicBrainz. Condense, when enabled, gives CLAP, OpenAI Audio and Whisper the track without its repeats.",
       "extends": "basic",
-      "providers": ["clap", "openai_audio", "whisper", "reccobeats", "musicbrainz"]
+      "providers": ["condense", "clap", "openai_audio", "whisper", "reccobeats", "musicbrainz"]
     },
     "advanced": {
       "description": "Standard plus Demucs, All-In-One, SongFormer, Gemini, Cyanite and the similar artist and track sources.",

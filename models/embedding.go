@@ -29,6 +29,7 @@ type Embedding struct {
 	Segments    int              `json:"segments,omitempty"`
 	Segment     *AnalyzedSegment `json:"segment,omitempty"`
 	SourceHash  string           `json:"source_hash"`          // sha256 of the audio file
+	Input       string           `json:"input,omitempty"`      // condensed: the model heard the track without its repeats; empty: the track or the segment as it is
 	InputHash   string           `json:"input_hash,omitempty"` // sha256 of the embedded text
 	Space       string           `json:"space"`                // provider/model/version/type: equal spaces compare
 	Vector      []float32        `json:"vector"`

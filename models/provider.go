@@ -28,6 +28,7 @@ const (
 	CapabilityFingerprint    Capability = "fingerprint"
 	CapabilitySeparation     Capability = "separation"
 	CapabilityRecognition    Capability = "recognition"
+	CapabilityCondense       Capability = "condense" // the cut list of a version without repeats, for other providers
 )
 
 // Kind is where a provider runs.
@@ -202,6 +203,7 @@ type Outputs struct {
 	Metadata       map[string]any    `json:"metadata,omitempty"`
 	Description    string            `json:"description,omitempty"` // free text of an audio model
 	Summary        *Summary          `json:"summary,omitempty"`     // openai_summary only
+	Cut            *CutList          `json:"cut,omitempty"`         // condense only: read by other providers, not a report block
 	Artifacts      map[string]string `json:"-"`                     // local paths (stems): never published
 }
 

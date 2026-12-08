@@ -212,7 +212,7 @@ func TestLibrosaService(t *testing.T) {
 	}
 
 	a := NewLibrosa(ServiceConfig{Enabled: true, URL: server.URL, APIKey: "secret"})
-	if a.Name() != "librosa" || a.spec != audio.WAV22Mono || a.Check() != nil {
+	if a.Name() != "librosa" || a.spec.Name() != audio.WAV22Mono.Name() || a.Check() != nil {
 		t.Fatalf("service = %+v", a)
 	}
 

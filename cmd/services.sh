@@ -14,17 +14,18 @@
 # GPU=1 is the GPU mode (NVIDIA, linux/amd64): clap, demucs, whisper,
 # allinone, mert, muq, panns and songformer are built with CUDA 12.8 (torch 2.7.1+cu128,
 # whisper on the CUDA 12.8 + cuDNN 9 base), tagged <version>-gpu and started
-# with --gpus all and <NAME>_DEVICE=cuda; librosa, essentia, musicnn and
-# basicpitch are the same CPU images in both modes. The host needs the NVIDIA
+# with --gpus all and <NAME>_DEVICE=cuda; librosa, essentia, musicnn,
+# basicpitch and condense are the same CPU images in both modes. The host needs the NVIDIA
 # driver (570 or newer for the Blackwell cards) and nvidia-container-toolkit:
 #   GPU=1 cmd/services.sh build && GPU=1 cmd/services.sh up
 #   cmd/services.sh gpu                  what the GPU and each service report
 # The images redistribute third party model weights: check their licences
 # before pushing to a public repository (LICENSES.md).
 # VERSION=dev by default. PUBLISH=1 also publishes each service on
-# 127.0.0.1:20000 ... 20011 for the cmd tools of services/<name>/cmd.
-# All twelve together need about 12 GB idle and up to 21 GB while working:
-# on a small machine start a subset (cmd/services.sh up librosa clap whisper).
+# 127.0.0.1:20000 ... 20012 for the cmd tools of services/<name>/cmd.
+# The twelve before condense together need about 12 GB idle and up to 21 GB
+# while working (condense has no weights and a 2 GB limit): on a small
+# machine start a subset (cmd/services.sh up librosa clap whisper).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # the names, platforms, GPU builds and the push of the services
@@ -35,7 +36,7 @@ VERSION=${VERSION:-dev}
 
 # name -> host port with PUBLISH=1
 host()   { case "$1" in librosa) echo 20000 ;; clap) echo 20001 ;; demucs) echo 20002 ;; whisper) echo 20003 ;; essentia) echo 20004 ;;
-                        allinone) echo 20005 ;; musicnn) echo 20006 ;; mert) echo 20007 ;; muq) echo 20008 ;; panns) echo 20009 ;; basicpitch) echo 20010 ;; songformer) echo 20011 ;; esac; }
+                        allinone) echo 20005 ;; musicnn) echo 20006 ;; mert) echo 20007 ;; muq) echo 20008 ;; panns) echo 20009 ;; basicpitch) echo 20010 ;; songformer) echo 20011 ;; condense) echo 20012 ;; esac; }
 
 
 # GPU mode: which services have a GPU build, its tag, build args and run flags

@@ -209,7 +209,7 @@ func TestWhisperService(t *testing.T) {
 	file := &audio.File{Path: path, Spec: audio.WAV16Mono, Duration: 338.36}
 
 	a := NewWhisper(WhisperConfig{ServiceConfig: ServiceConfig{Enabled: true, URL: srv.URL, APIKey: "secret", Model: "small"}, ComputeType: "int8", VocalsOnly: true, Language: "ru", Mode: WhisperTranscribe})
-	if a.Name() != "whisper" || a.Check() != nil || a.Info().Audio[0] != audio.WAV16Mono || len(a.Info().After) != 1 || a.Info().After[0] != "demucs" {
+	if a.Name() != "whisper" || a.Check() != nil || a.Info().Audio[0].Name() != audio.WAV16Mono.Name() || len(a.Info().After) != 1 || a.Info().After[0] != "demucs" {
 		t.Fatalf("%+v", a.Info())
 	}
 
@@ -383,7 +383,7 @@ func TestWhisperLanguageService(t *testing.T) {
 		}
 
 		a := NewWhisper(cfg)
-		if after := a.Info().After; len(after) != 2 || after[0] != "demucs" || after[1] != "essentia" {
+		if after := a.Info().After; len(after) != 3 || after[0] != "demucs" || after[1] != "essentia" || after[2] != "condense" {
 			t.Fatalf("after: %v", after)
 		}
 

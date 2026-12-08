@@ -71,7 +71,14 @@ func (a WhisperConfig) mode() (string, bool) {
 // lyrics of the report then carry the language with available=false and
 // no text. It waits for demucs and essentia when they are planned, and is
 // skipped when they found no voice: whisper names a language for any
-// sound, and the language of music without a voice means nothing.
+// sound, and the language of music without a voice means nothing. The
+// service gets the whole file and picks its windows itself, so in this
+// mode it gets the condensed version when there is one: a repeated
+// chorus is then not picked twice. The windows are reported in seconds
+// of the track.
+//
+// The transcribe mode always reads the whole track or the whole stem:
+// lyrics are every line, the repeated ones too.
 //
 // In the transcribe mode it answers the lyrics with timed lines and
 // words. It never completes lines; an instrumental gives lyrics with
@@ -116,7 +123,7 @@ func NewWhisper(cfg WhisperConfig) *Service {
 	}
 
 	// essentia is cheap next to a separation and the job waits for it anyway
-	s.after = []string{"demucs", "essentia"}
+	s.after = []string{"demucs", "essentia", providers.Condense}
 	s.input = func(ctx context.Context, req *providers.Request, s *Service) (*audio.File, string, error) {
 		if err := NoVocals(req); err != nil {
 			return nil, "", err
@@ -125,7 +132,7 @@ func NewWhisper(cfg WhisperConfig) *Service {
 			return nil, "", err
 		}
 
-		return Vocals(ctx, req, s.spec, cfg.VocalsOnly)
+		return VocalsCondensed(ctx, req, s.name, s.spec, cfg.VocalsOnly)
 	}
 	s.run = func(ctx context.Context, req *providers.Request, f *audio.File) (*Output, error) {
 		res, err := c.LanguageFile(ctx, f.Path, cfg.Windows)
@@ -134,6 +141,9 @@ func NewWhisper(cfg WhisperConfig) *Service {
 		}
 
 		out := whisperLanguage(res, cfg)
+		if windows, ok := out.Data["windows"].([]any); ok && f.Condensed() {
+			out.Data["windows"] = trackSpans(windows, f)
+		}
 		if !known {
 			out.Warnings = append(out.Warnings, fmt.Sprintf("WHISPER_MODE is %q, not language or transcribe: language is used", cfg.Mode))
 		}

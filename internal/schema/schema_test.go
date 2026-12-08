@@ -263,3 +263,30 @@ func TestOtherSchemasParse(t *testing.T) {
 		t.Error("invalid job accepted")
 	}
 }
+
+// TestResultEmbeddingInput: an embedding of the report may say the model
+// heard the condensed version of the track, and nothing else there.
+func TestResultEmbeddingInput(t *testing.T) {
+	raw := load(t, "result.json").Raw()
+	items := raw["properties"].(map[string]any)["embeddings"].(map[string]any)["items"]
+
+	data, err := json.Marshal(items)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := Parse(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for body, valid := range map[string]bool{
+		`{"type":"audio","provider":"clap","model":"m","dimensions":2,"vector":[1,0]}`:                     true,
+		`{"type":"audio","provider":"clap","model":"m","dimensions":2,"vector":[1,0],"input":"condensed"}`: true,
+		`{"type":"audio","provider":"clap","model":"m","dimensions":2,"vector":[1,0],"input":"half"}`:      false,
+	} {
+		if err := s.ValidateJSON([]byte(body)); (err == nil) != valid {
+			t.Errorf("%s: %v", body, err)
+		}
+	}
+}

@@ -101,6 +101,7 @@ type Config struct {
 	MuQ         local.MuQConfig         `prefix:"MUQ_"`
 	PANNs       local.ServiceConfig     `prefix:"PANNS_"`
 	BasicPitch  local.ServiceConfig     `prefix:"BASICPITCH_"`
+	Condense    local.CondenseConfig    `prefix:"CONDENSE_"`
 
 	OpenAI      openai.Config      `prefix:"OPENAI_"`
 	Gemini      gemini.Config      `prefix:"GEMINI_"`
@@ -255,6 +256,7 @@ func (a *Config) defaults() {
 	a.MuQ = local.MuQConfig{ServiceConfig: model(false, "http://air-muq:8090", "", 900*time.Second)}
 	a.PANNs = model(false, "http://air-panns:8080", "", 300*time.Second)
 	a.BasicPitch = model(false, "http://air-basicpitch:8080", "basic-pitch", 300*time.Second)
+	a.Condense = local.CondenseConfig{ServiceConfig: model(false, "http://air-condense:8080", "", 120*time.Second), MinDuration: 90 * time.Second, Providers: append([]string(nil), local.CondenseReaders...)}
 
 	a.OpenAI.Defaults()
 	a.Gemini.Defaults()
@@ -378,6 +380,10 @@ func (a *Config) Validate() error {
 
 	if a.HTTPMaxRetries < 0 || a.HTTPMaxRetries > 10 {
 		errs = append(errs, errors.New("config: HTTP_MAX_RETRIES must be within 0..10"))
+	}
+
+	if a.Condense.MinDuration < 0 || a.Condense.MaxSeconds < 0 || a.Condense.BlockSeconds < 0 || a.Condense.MinKeepSeconds < 0 || a.Condense.Threshold < 0 || a.Condense.Threshold > 1 {
+		errs = append(errs, errors.New("config: CONDENSE_MIN_DURATION, CONDENSE_MAX_SECONDS, CONDENSE_BLOCK_SECONDS and CONDENSE_MIN_KEEP_SECONDS must not be negative, CONDENSE_THRESHOLD must be within 0..1"))
 	}
 
 	errs = append(errs, a.validateDirs()...)

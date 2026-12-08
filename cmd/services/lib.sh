@@ -4,7 +4,7 @@
 # their platforms and GPU builds, and the push of one image.
 . cmd/lib.sh
 
-ALL=(librosa clap demucs whisper essentia allinone musicnn mert muq panns basicpitch songformer)
+ALL=(librosa clap demucs whisper essentia allinone musicnn mert muq panns basicpitch songformer condense)
 
 # essentia has wheels for linux/amd64 only
 platform() { case "$1" in essentia) echo linux/amd64 ;; *) echo "" ;; esac; }
@@ -23,7 +23,7 @@ buildargs() {
 # name -> container port, memory limit
 port()   { case "$1" in librosa) echo 8091 ;; allinone|muq|musicnn) echo 8090 ;; *) echo 8080 ;; esac; }
 memory() { case "$1" in librosa) echo 2g ;; clap) echo 6g ;; demucs) echo 4g ;; whisper) echo 4g ;; essentia) echo 4g ;;
-                        allinone) echo 8g ;; musicnn) echo 3g ;; mert) echo 4g ;; muq) echo 8g ;; panns) echo 4g ;; basicpitch) echo 3g ;; songformer) echo 8g ;; esac; }
+                        allinone) echo 8g ;; musicnn) echo 3g ;; mert) echo 4g ;; muq) echo 8g ;; panns) echo 4g ;; basicpitch) echo 3g ;; songformer) echo 8g ;; condense) echo 2g ;; esac; }
 
 # extra docker run flags of one service: volumes, scratch space, settings
 # (panns: the settings of its .env.example)

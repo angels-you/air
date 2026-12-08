@@ -67,9 +67,18 @@ func LoadKit(promptPath, schemaPath string) (*Kit, error) {
 	return &Kit{Prompt: strings.TrimSpace(string(data)), Schema: s}, nil
 }
 
-// Clip is the window sent to a model: at most maxDur of the track, from
-// the chorus when the structure is known, else window.
-func Clip(ctx context.Context, req *providers.Request, maxDur time.Duration, window string, spec audio.Spec) (*audio.File, error) {
+// Clip is what the provider name sends to its model: at most maxDur of
+// the track. When name reads the condensed version of the job
+// (providers.Condensed) it is the best ranked parts of the cut list
+// within maxDur, joined: the model hears every different part of the
+// track instead of one window. Else it is one window, from the chorus
+// when the structure is known, else window. File.Analyzed tells which
+// parts of the track the clip holds.
+func Clip(ctx context.Context, req *providers.Request, name string, maxDur time.Duration, window string, spec audio.Spec) (*audio.File, error) {
+	if f := providers.Condensed(ctx, req, name, spec, maxDur.Seconds()); f != nil {
+		return f, nil
+	}
+
 	w := audio.Windows(req.Duration(), window, maxDur.Seconds(), 1, providers.Sections(req))
 	if len(w) > 0 && w[0].Label != audio.WindowFull {
 		spec.Start = w[0].Start

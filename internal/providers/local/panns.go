@@ -114,7 +114,10 @@ var pannsFeatures = map[string]string{
 
 // NewPANNs is the panns service (services/panns): the 527 AudioSet
 // classes of Cnn14 over 10 second windows of the 32000 Hz mono mix and
-// its 2048-d embedding, mean pooled over the windows.
+// its 2048-d embedding, mean pooled over the windows. It reads the
+// condensed version of the track when there is one; the timeline is then
+// left out: its even steps are steps of the condensed audio, not of the
+// track.
 func NewPANNs(cfg ServiceConfig) *Service {
 	c := panns.New(cfg.URL)
 	c.APIKey = cfg.APIKey
@@ -126,7 +129,9 @@ func NewPANNs(cfg ServiceConfig) *Service {
 			models.CapabilityInstruments, models.CapabilityGenre, models.CapabilityMood,
 			models.CapabilityVocals, models.CapabilityAudioEmbedding,
 		},
-		spec: audio.WAV32Mono,
+		spec:  audio.WAV32Mono,
+		after: []string{providers.Condense},
+		input: condensed,
 		ping: func(ctx context.Context) error {
 			return pannsFailure(ctx, c.Ready(ctx))
 		},
@@ -136,7 +141,12 @@ func NewPANNs(cfg ServiceConfig) *Service {
 				return nil, pannsFailure(ctx, err)
 			}
 
-			return pannsOutput(r)
+			out, err := pannsOutput(r)
+			if err == nil && f.Condensed() {
+				delete(out.Data, "timeline")
+			}
+
+			return out, err
 		},
 	}
 }

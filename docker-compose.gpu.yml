@@ -3,8 +3,8 @@
 #   docker compose -f docker-compose.yml -f docker-compose.gpu.yml --profile models build
 #   docker compose -f docker-compose.yml -f docker-compose.gpu.yml --profile models up -d
 # Eight services run on the GPU: clap, demucs, whisper, allinone, mert, muq,
-# panns, songformer. librosa, essentia, musicnn and basicpitch stay on the CPU in both
-# modes (same images). The GPU images are tagged <version>-gpu and built with
+# panns, songformer. librosa, essentia, musicnn, basicpitch and condense stay on the
+# CPU in both modes (same images). The GPU images are tagged <version>-gpu and built with
 # torch 2.7.1 for CUDA 12.8, the first wheels that know the RTX 50 / RTX PRO
 # Blackwell cards; whisper uses the CUDA 12.8 + cuDNN 9 base image.
 # The host needs the NVIDIA driver (570 or newer for Blackwell) and

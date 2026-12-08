@@ -297,6 +297,8 @@ func (a *app) register() error {
 	r.Register(local.NewFFmpeg(cfg.FFmpeg, a.tools))
 	r.Register(local.NewChromaprint(cfg.Chromaprint))
 	r.Register(local.NewLibrosa(cfg.Librosa))
+	// before its readers: the cut list of the version without repeats
+	r.Register(local.NewCondense(cfg.Condense))
 	r.Register(local.NewDemucs(cfg.Demucs))
 	r.Register(local.NewWhisper(cfg.Whisper))
 	// the zero-shot dictionaries of clap are the prompts of AIR

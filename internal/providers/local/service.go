@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -46,6 +47,7 @@ type Output struct {
 	Data         map[string]any
 	Embeddings   []models.Embedding
 	Artifacts    map[string]string // name -> file inside the job folder
+	Cut          *models.CutList   // condense only: the cut list for the other providers
 	Warnings     []string
 }
 
@@ -57,6 +59,14 @@ type Service struct {
 	spec     audio.Spec
 	after    []string
 	verified bool
+
+	// skip says the track has nothing for this model, before the
+	// container is asked: a skipped result with this error
+	skip func(req *providers.Request) *models.ProviderError
+
+	// skips are the codes of a run error that say the same after the
+	// container was asked: skipped, as too_long always is
+	skips []string
 
 	// input picks the file to send: the prepared original by default
 	input func(ctx context.Context, req *providers.Request, s *Service) (*audio.File, string, error)
@@ -144,6 +154,13 @@ func (a *Service) Health(ctx context.Context) error {
 // Analyze sends the prepared file to the container.
 func (a *Service) Analyze(ctx context.Context, req *providers.Request) (*models.ProviderResult, error) {
 
+	// nothing for this model in the track: no request at all
+	if a.skip != nil {
+		if e := a.skip(req); e != nil {
+			return providers.Skip(a, models.StatusSkipped, e.Code, e.Message), nil
+		}
+	}
+
 	// the container must be up with the model loaded: unavailable, never a failure
 	if err := a.Health(ctx); err != nil {
 		return providers.Skip(a, models.StatusUnavailable, models.CodeModelUnavailable, err.Error()), nil
@@ -176,7 +193,7 @@ func (a *Service) Analyze(ctx context.Context, req *providers.Request) (*models.
 		}
 
 		// longer than the model takes: skipped, the track itself is fine
-		if errors.As(err, &perr) && perr.Code == models.CodeTooLong {
+		if errors.As(err, &perr) && (perr.Code == models.CodeTooLong || slices.Contains(a.skips, perr.Code)) {
 			return providers.Skip(a, models.StatusSkipped, perr.Code, perr.Message), nil
 		}
 
@@ -205,7 +222,9 @@ func (a *Service) Analyze(ctx context.Context, req *providers.Request) (*models.
 		seconds = *out.AudioSeconds
 	}
 	r.AudioSeconds = providers.Seconds(seconds)
-	r.Segments = []models.AnalyzedSegment{{Start: f.Spec.Start, End: f.Spec.Start + f.Duration, Label: windowLabel(f.Spec)}}
+
+	// the window of the track, or the kept parts of a condensed version
+	r.Segments = f.Analyzed(windowLabel(f.Spec))
 
 	usage := &models.Usage{AudioSeconds: seconds}
 	if a.Info().Device == "gpu" {
@@ -216,6 +235,12 @@ func (a *Service) Analyze(ctx context.Context, req *providers.Request) (*models.
 	r.Usage = usage
 
 	parse(r, out, a.name, req.SHA256, f.Spec.Start)
+	r.Ensure().Cut = out.Cut
+
+	// the times of a condensed version are not times of the track
+	if f.Condensed() {
+		trackTimes(r, f)
+	}
 
 	// artifacts must be files of this job
 	for k, p := range out.Artifacts {
@@ -243,6 +268,110 @@ func original(ctx context.Context, req *providers.Request, s *Service) (*audio.F
 	return f, "original", err
 }
 
+// condensed is the input of a model that needs to know what the track
+// sounds like, not where: the condensed version of the service spec when
+// the condense provider gave a cut this provider reads
+// (providers.Condensed), else the prepared original, as without it. Set
+// with after: providers.Condense.
+func condensed(ctx context.Context, req *providers.Request, s *Service) (*audio.File, string, error) {
+	if f := providers.Condensed(ctx, req, s.name, s.spec, 0); f != nil {
+		return f, models.InputCondensed, nil
+	}
+
+	return original(ctx, req, s)
+}
+
+// trackTimes turns the times of a result made from the condensed file f
+// into seconds of the track, and says on every embedding what the model
+// heard. A beat is a point and always has its place; a section or the
+// vector of a window that lies across a cut is no single part of the
+// track and is dropped with a warning; a line of lyrics keeps its text
+// and gets the places of its start and its end.
+func trackTimes(r *models.ProviderResult, f *audio.File) {
+	out := r.Ensure()
+
+	for i := range out.Beats {
+		out.Beats[i] = f.Source(out.Beats[i])
+	}
+	for i := range out.Downbeats {
+		out.Downbeats[i] = f.Source(out.Downbeats[i])
+	}
+
+	dropped := 0
+
+	sections := out.Structure[:0]
+	for _, s := range out.Structure {
+		span, ok := f.Span(s.Start, s.End)
+		if !ok {
+			dropped++
+			continue
+		}
+
+		s.Start, s.End = span.Start, span.End
+		sections = append(sections, s)
+	}
+	out.Structure = sections
+
+	vectors := out.Embeddings[:0]
+	for _, e := range out.Embeddings {
+		e.Input = models.InputCondensed
+
+		if e.Segment != nil {
+			span, ok := f.Span(e.Segment.Start, e.Segment.End)
+			if !ok {
+				dropped++
+				continue
+			}
+
+			e.Segment = &models.AnalyzedSegment{Start: span.Start, End: span.End, Label: e.Segment.Label}
+		}
+
+		vectors = append(vectors, e)
+	}
+	out.Embeddings = vectors
+
+	if l := out.Lyrics; l != nil {
+		for i := range l.Segments {
+			s := &l.Segments[i]
+			s.Start, s.End = f.Source(s.Start), f.Source(s.End)
+			for j := range s.Words {
+				s.Words[j].Start, s.Words[j].End = f.Source(s.Words[j].Start), f.Source(s.Words[j].End)
+			}
+		}
+	}
+
+	if dropped > 0 {
+		r.Warn("%d timed results across a cut of the condensed audio dropped", dropped)
+	}
+}
+
+// trackSpans rewrites a list of {"start","end",...} items of the
+// condensed file f in seconds of the track: an item across a cut becomes
+// one item for every part of the track it covers.
+func trackSpans(list []any, f *audio.File) []any {
+	out := make([]any, 0, len(list))
+	for _, item := range list {
+		m, _ := item.(map[string]any)
+		start, ok1 := num(m["start"])
+		end, ok2 := num(m["end"])
+		if !ok1 || !ok2 {
+			continue
+		}
+
+		for _, p := range f.Parts(start, end) {
+			part := make(map[string]any, len(m))
+			for k, v := range m {
+				part[k] = v
+			}
+
+			part["start"], part["end"] = p.Start, p.End
+			out = append(out, part)
+		}
+	}
+
+	return out
+}
+
 // Vocals is the vocals stem of demucs in spec when there is one and it
 // is preferred, else the original in spec; the second value names it.
 func Vocals(ctx context.Context, req *providers.Request, spec audio.Spec, prefer bool) (*audio.File, string, error) {
@@ -260,6 +389,25 @@ func Vocals(ctx context.Context, req *providers.Request, spec audio.Spec, prefer
 
 	f, err := req.Prep.Get(ctx, spec)
 	return f, "original", err
+}
+
+// VocalsCondensed is Vocals for the provider name when it reads the
+// condensed version: the same stem or original, cut by the cut list of
+// the job. Without a cut for name it is Vocals.
+func VocalsCondensed(ctx context.Context, req *providers.Request, name string, spec audio.Spec, prefer bool) (*audio.File, string, error) {
+	if stem := req.Results.Artifact("demucs", "vocals"); prefer && stem != "" {
+		s := spec
+		s.Source = stem
+		s.Label = "vocals"
+
+		if f := providers.Condensed(ctx, req, name, s, 0); f != nil {
+			return f, "vocals", nil
+		}
+	} else if f := providers.Condensed(ctx, req, name, spec, 0); f != nil {
+		return f, "original", nil
+	}
+
+	return Vocals(ctx, req, spec, prefer)
 }
 
 // NoVocals is the skip of a vocal model when demucs separated the track

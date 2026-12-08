@@ -170,7 +170,7 @@ func TestStructureRecognizer(t *testing.T) {
 	rec := &recognizer{}
 	a := NewStructure("mine", ServiceConfig{Enabled: true, URL: "http://mine:1"}, audio.WAV44Stereo, rec, nil)
 
-	if a.Name() != "mine" || a.Info().Audio[0] != audio.WAV44Stereo || len(a.Capabilities()) != 1 || a.Capabilities()[0] != models.CapabilityStructure {
+	if a.Name() != "mine" || a.Info().Audio[0].Name() != audio.WAV44Stereo.Name() || len(a.Capabilities()) != 1 || a.Capabilities()[0] != models.CapabilityStructure {
 		t.Fatalf("%+v", a.Info())
 	}
 
@@ -250,7 +250,7 @@ func TestSongFormerService(t *testing.T) {
 	req := &providers.Request{Dir: dir}
 
 	// the whole track in the rate of the encoders, and no wait for demucs
-	if a.Name() != "songformer" || a.Info().Audio[0] != spec || len(a.Info().After) != 0 || a.Check() != nil {
+	if a.Name() != "songformer" || a.Info().Audio[0].Name() != spec.Name() || len(a.Info().After) != 0 || a.Check() != nil {
 		t.Fatalf("%+v", a.Info())
 	}
 

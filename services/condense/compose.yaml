@@ -1,0 +1,31 @@
+services:
+  condense:
+    build: .
+    image: angelsyou/air-condense:latest
+    container_name: air-condense
+    restart: unless-stopped
+    init: true
+    ports:
+      - "127.0.0.1:20012:8080"
+    environment:
+      PORT: "8080"
+      MAX_UPLOAD_BYTES: "209715200"
+      MAX_AUDIO_SECONDS: "1800"
+      MAX_CONCURRENT: "1"
+      QUEUE_TIMEOUT: "120"
+      FFMPEG_TIMEOUT: "120"
+      CONDENSE_TIMEOUT: "300"
+      CONDENSE_API_KEY: "${CONDENSE_API_KEY:-}"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/ready', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 120s

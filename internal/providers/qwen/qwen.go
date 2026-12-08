@@ -95,7 +95,7 @@ func (a *Qwen) Capabilities() []models.Capability {
 // docs, the local endpoint depends on the inference server: unverified.
 func (a *Qwen) Info() providers.Info {
 	i := providers.Info{
-		Kind: models.KindHybrid, Stage: providers.StageAnalyze, AfterAny: providers.StructureLocal,
+		Kind: models.KindHybrid, Stage: providers.StageAnalyze, After: []string{providers.Condense}, AfterAny: providers.StructureLocal,
 		Audio: []audio.Spec{spec}, Verified: false, Timeout: a.cfg.Timeout,
 	}
 
@@ -163,7 +163,7 @@ type chunk struct {
 
 // Analyze sends the clip.
 func (a *Qwen) Analyze(ctx context.Context, req *providers.Request) (*models.ProviderResult, error) {
-	f, err := multimodal.Clip(ctx, req, a.cfg.MaxDuration, "middle", spec)
+	f, err := multimodal.Clip(ctx, req, a.name, a.cfg.MaxDuration, "middle", spec)
 	if err != nil {
 		return nil, err
 	}
@@ -216,7 +216,7 @@ func (a *Qwen) Analyze(ctx context.Context, req *providers.Request) (*models.Pro
 		r.Model = a.cfg.Model
 	}
 	r.AudioSeconds = providers.Seconds(f.Duration)
-	r.Segments = []models.AnalyzedSegment{{Start: f.Spec.Start, End: f.Spec.Start + f.Duration, Label: "clip"}}
+	r.Segments = f.Analyzed("clip")
 
 	if u != nil {
 		r.Usage = &models.Usage{InputTokens: u.PromptTokens, OutputTokens: u.CompletionTokens, AudioInputTokens: u.PromptTokensDetails.AudioTokens, AudioSeconds: f.Duration, Requests: 1}

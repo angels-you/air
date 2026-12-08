@@ -73,7 +73,8 @@ var musicnnMSD = map[string]string{
 // MSD_musicnn and MTT_musicnn taggers and their penultimate layer as
 // music embeddings. MUSICNN_MODEL names the model of the typed tags
 // (MSD_musicnn when empty); the other models stay under their own key:
-// scores of different models are never mixed.
+// scores of different models are never mixed. It reads the condensed
+// version of the track when there is one: its answer has no times.
 func NewMusiCNN(cfg ServiceConfig) *Service {
 
 	// client of the service
@@ -85,8 +86,10 @@ func NewMusiCNN(cfg ServiceConfig) *Service {
 
 	return &Service{
 		name: "musicnn", cfg: cfg, verified: true,
-		caps: []models.Capability{models.CapabilityGenre, models.CapabilityMood, models.CapabilityInstruments, models.CapabilityVocals, models.CapabilityAudioEmbedding},
-		spec: audio.WAV16Mono,
+		caps:  []models.Capability{models.CapabilityGenre, models.CapabilityMood, models.CapabilityInstruments, models.CapabilityVocals, models.CapabilityAudioEmbedding},
+		spec:  audio.WAV16Mono,
+		after: []string{providers.Condense},
+		input: condensed,
 		ping: func(ctx context.Context) error {
 			_, err := client().Health(ctx)
 			return err

@@ -32,7 +32,9 @@ func NewMERT(cfg ServiceConfig) *Service {
 // NewMERTWith is the mert service (services/mert): one music embedding
 // of the whole track from m-a-p/MERT-v1-95M and, when configured, one
 // per segment. The weights are CC BY-NC 4.0 (non-commercial); it runs
-// whenever MERT_ENABLED is set.
+// whenever MERT_ENABLED is set. It reads the condensed version of the
+// track when there is one, unless MERT_RETURN_SEGMENTS is set: the
+// segments are those of the whole track.
 func NewMERTWith(cfg MERTConfig) *Service {
 
 	// client of the service; a bad url is reported by Check and ping
@@ -40,7 +42,7 @@ func NewMERTWith(cfg MERTConfig) *Service {
 		return mert.New(cfg.URL, cfg.APIKey, &http.Client{})
 	}
 
-	return &Service{
+	s := &Service{
 		name: "mert", cfg: cfg.ServiceConfig, verified: true,
 		caps: []models.Capability{models.CapabilityAudioEmbedding},
 		spec: audio.Spec{Codec: "wav", SampleRate: 24000, Channels: 1},
@@ -82,6 +84,12 @@ func NewMERTWith(cfg MERTConfig) *Service {
 			return out, nil
 		},
 	}
+
+	if !cfg.ReturnSegments {
+		s.after, s.input = []string{providers.Condense}, condensed
+	}
+
+	return s
 }
 
 // mertFailure maps an error of the client to a provider error.

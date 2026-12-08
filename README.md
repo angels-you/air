@@ -53,7 +53,7 @@ Music Angels API ──► NATS ai.air.in ──► AIR: validate ─ download �
         ┌──────────── analyze (parallel, deadlines, budget reservations) ───────────────┐
         │ local: ffmpeg · chromaprint      model services (HTTP, one container each):   │
         │   librosa · CLAP · Demucs · Whisper · Essentia · All-In-One · MusiCNN · MERT  │
-        │   · MuQ · PANNs · Basic Pitch                                                 │
+        │   · MuQ · PANNs · Basic Pitch · Condense                                      │
         │ APIs: OpenAI audio/transcribe · Gemini · Qwen · ReccoBeats · AudD · ACRCloud  │
         │ catalogs: MusicBrainz · Last.fm                                               │
         └───────────────────────────────────────┬───────────────────────────────────────┘
@@ -108,7 +108,7 @@ A music report needs the OpenAI summary. Three steps turn it on:
 | Image | Content |
 |---|---|
 | `angelsyou/air` | The Go service: a static binary on `scratch` with ffmpeg, ffprobe and fpcalc. The config, prompts and schemas are in `/etc/reporter/`. linux/amd64 and linux/arm64. |
-| `angelsyou/air-<name>` | One local model service each: `librosa`, `clap`, `demucs`, `whisper`, `essentia`, `allinone`, `musicnn`, `mert`, `muq`, `panns`, `basicpitch`, `songformer`. linux/amd64 and linux/arm64; Essentia linux/amd64 only. |
+| `angelsyou/air-<name>` | One local model service each: `librosa`, `clap`, `demucs`, `whisper`, `essentia`, `allinone`, `musicnn`, `mert`, `muq`, `panns`, `basicpitch`, `songformer`, `condense`. linux/amd64 and linux/arm64; Essentia linux/amd64 only. |
 | `angelsyou/air-<name>:<version>-gpu` | The CUDA build of `clap`, `demucs`, `whisper`, `allinone`, `mert`, `muq`, `panns`, `songformer`. linux/amd64. |
 
 An image that contains model weights carries the licence of those weights, and several are non-commercial: read [LICENSES.md](LICENSES.md) before you use a model image.
@@ -189,8 +189,8 @@ cmd/deploy.sh local                    # this machine, without ssh
 `cmd/deploy.sh` is ignored by git, so the server and its keys stay local; [cmd/deploy.example](cmd/deploy.example) is the committed copy. The file is self-contained: it needs neither the repository nor any other file, only docker on the target (and ssh to it). It starts the model containers, stops the running air container (the jobs get 75 seconds to finish), pulls `angelsyou/air:<VERSION>`, starts it with `docker run` and prints the log, `/ready` and the containers.
 
 - **Keys.** Every external provider has its variables at the top. A provider with its key (or model, contact) set gets `<NAME>_ENABLED=true`; an empty one is off. Any other key of `cmd/.env.example` is one more `-e KEY='value'` line.
-- **Models.** `MODELS` lists the model services to run (default: eleven, about 16 GB of memory) from `angelsyou/air-<name>:<MODELS_VERSION>`; the ones left out are switched off in air. `songformer` is the twelfth and is not in the default list: add it to get the sections of a track without waiting for Demucs (the report takes `songformer` first when both run; on a CPU it is about as fast as `allinone`, on a GPU faster). A container that already runs the pulled image is left alone. The weights of essentia, muq and songformer are downloaded into their volumes before the first start.
-- **Ports.** The model services are published on the server from port 20000: librosa 20000, clap 20001, demucs 20002, whisper 20003, essentia 20004, allinone 20005, musicnn 20006, mert 20007, muq 20008, panns 20009, basicpitch 20010, songformer 20011. `BIND` is the address (default `127.0.0.1`; `0.0.0.0` opens them to the network, and they have no password by default). air reaches them inside the docker network `air` by container name. Health and metrics of air are on `127.0.0.1:8080`; the check page on `PORT` when it is set (with `PASS`).
+- **Models.** `MODELS` lists the model services to run (default: eleven, about 16 GB of memory) from `angelsyou/air-<name>:<MODELS_VERSION>`; the ones left out are switched off in air. `songformer` is the twelfth and is not in the default list: add it to get the sections of a track without waiting for Demucs (the report takes `songformer` first when both run; on a CPU it is about as fast as `allinone`, on a GPU faster). `condense` is the thirteenth and is not in the default list either: add it once its image is pushed, and the listening models hear each track without its repeats ([Condensed audio](#condensed-audio)). A container that already runs the pulled image is left alone. The weights of essentia, muq and songformer are downloaded into their volumes before the first start.
+- **Ports.** The model services are published on the server from port 20000: librosa 20000, clap 20001, demucs 20002, whisper 20003, essentia 20004, allinone 20005, musicnn 20006, mert 20007, muq 20008, panns 20009, basicpitch 20010, songformer 20011, condense 20012. `BIND` is the address (default `127.0.0.1`; `0.0.0.0` opens them to the network, and they have no password by default). air reaches them inside the docker network `air` by container name. Health and metrics of air are on `127.0.0.1:8080`; the check page on `PORT` when it is set (with `PASS`).
 - **Budget.** The script sets `REPORT_STRICT_BUDGET=false` (`STRICT_BUDGET`), because the image ships no prices; set it to `true` when your image has them.
 
 ## Run
@@ -414,7 +414,7 @@ The blocks are independent:
 | `lyrics` | The most reliable transcription. Never completed by GPT. With Whisper in its default language mode: the language of the vocals only (`available: false`, no text). |
 | `structure` | Sections of the track (`start`, `end`, `label`, `confidence`, `provider`) from the first structure provider that answered: `songformer`, `allinone`, `cyanite`. `label` is a section type of `models/section`: `intro`, `verse`, `pre`, `chorus`, `bridge`, `instrumental`, `solo`, `break`, `outro`, `silence`, `unknown`. A chorus is an item with `label: "chorus"`. |
 | `similar_artists`, `similar_tracks` | Each entry has a `method` (`audio_similarity`, `embedding_similarity`, `metadata_similarity`, `catalog_recommendation`, `style_inference`) and its `provider`. GPT suggestions are `style_inference` with `score: null`. |
-| `embeddings` | Vectors per space with model, dimensions, normalization and hashes: `audio` and `audio_segments` from the audio models, and `description`, `lyrics`, `mood`, `search` only when the text embeddings are on. They are validated and never sent to GPT. The `vectors` part carries the audio spaces only. |
+| `embeddings` | Vectors per space with model, dimensions, normalization and hashes (`input: "condensed"` when the model heard the track without its repeats, see [Condensed audio](#condensed-audio)): `audio` and `audio_segments` from the audio models, and `description`, `lyrics`, `mood`, `search` only when the text embeddings are on. They are validated and never sent to GPT. The `vectors` part carries the audio spaces only. |
 | `fingerprints`, `recognition` | Chromaprint; AudD and ACRCloud matches |
 | `provenance` | The source of each value |
 | `providers` | One short entry per provider: `status`, `model`, `elapsed_ms`, `reused`, `warnings`, `error` (`code`, `message`, `retryable`) |
@@ -464,7 +464,7 @@ Profiles are defined in [config/profiles.json](config/profiles.json), not in cod
 | `technical` | ffmpeg, chromaprint, librosa. No summary. |
 | `local` | Every local model plus the OpenAI summary and embeddings |
 | `basic` | ffmpeg, librosa, chromaprint, OpenAI summary and embeddings |
-| `standard` | basic + CLAP, OpenAI audio, Whisper, ReccoBeats, MusicBrainz |
+| `standard` | basic + CLAP, OpenAI audio, Whisper, ReccoBeats, MusicBrainz, and Condense for the three that listen |
 | `advanced` | standard + Demucs, All-In-One, Gemini, Cyanite, Last.fm, MusicAtlas, AIMS |
 | `full` | Every enabled and allowed provider |
 | `custom` | `options.providers` of the job |
@@ -496,7 +496,7 @@ The budget is the smaller of `REPORT_MAX_COST` and `options.max_cost`; `0` means
 
 ## Local model services
 
-Each local model is its own HTTP service in `services/<name>/`: a Python server, a Dockerfile, a Go client, a command line tool and a README ([librosa](services/librosa/README.md), [clap](services/clap/README.md), [demucs](services/demucs/README.md), [whisper](services/whisper/README.md), [essentia](services/essentia/README.md), [allinone](services/allinone/README.md), [musicnn](services/musicnn/README.md), [mert](services/mert/README.md), [muq](services/muq/README.md), [panns](services/panns/README.md), [basicpitch](services/basicpitch/README.md), [songformer](services/songformer/README.md)).
+Each local model is its own HTTP service in `services/<name>/`: a Python server, a Dockerfile, a Go client, a command line tool and a README ([librosa](services/librosa/README.md), [clap](services/clap/README.md), [demucs](services/demucs/README.md), [whisper](services/whisper/README.md), [essentia](services/essentia/README.md), [allinone](services/allinone/README.md), [musicnn](services/musicnn/README.md), [mert](services/mert/README.md), [muq](services/muq/README.md), [panns](services/panns/README.md), [basicpitch](services/basicpitch/README.md), [songformer](services/songformer/README.md)). `services/condense` is one more service of the same shape without a model: see [Condensed audio](#condensed-audio).
 
 The model services are optional. The Go service starts without them, and a service that does not answer makes its provider `unavailable`; it never fails the job. Each one loads its model once and keeps it in memory, so no interpreter or model starts per track. Weights are inside the images, except Essentia, MuQ and SongFormer, whose weights are downloaded once into a volume. Inference needs no internet. Enable a model in AIR with `<NAME>_ENABLED=true`; the default `<NAME>_URL` is `http://air-<name>:<port>`, the container name both the scripts and compose use.
 
@@ -508,11 +508,28 @@ cmd/services.sh status              # state and health of every service
 cmd/services.sh stop [name...]      # stop and remove
 ```
 
-`VERSION` selects the image tag (default `dev`). `PUBLISH=1` also publishes each service on `127.0.0.1:20000` … `20011` for the command line tools in `services/<name>/cmd`. The containers run read-only, as a non-root user, without capabilities and with a memory limit.
+`VERSION` selects the image tag (default `dev`). `PUBLISH=1` also publishes each service on `127.0.0.1:20000` … `20012` for the command line tools in `services/<name>/cmd`. The containers run read-only, as a non-root user, without capabilities and with a memory limit.
 
-The first eleven together need about 9 GB of memory idle and up to 16 GB while working; SongFormer adds about 3.5 GB idle and 5 GB while working. A full local report of a five-minute track took about 12 minutes on 6 CPU cores with Whisper transcribing; Demucs and All-In-One are the long ones, and Whisper in its default language mode takes seconds. On a small machine start a subset.
+The first eleven together need about 9 GB of memory idle and up to 16 GB while working; SongFormer adds about 3.5 GB idle and 5 GB while working; Condense holds no weights and runs under a 2 GB limit. A full local report of a five-minute track took about 12 minutes on 6 CPU cores with Whisper transcribing; Demucs and All-In-One are the long ones, and Whisper in its default language mode takes seconds. On a small machine start a subset.
 
 Several models have non-commercial weights or an AGPL licence. [LICENSES.md](LICENSES.md) has the table. AIR does not check licences: a model runs whenever it is enabled.
+
+### Condensed audio
+
+A song repeats itself: the chorus sounds three times, the second verse sounds like the first. A model that describes what a track sounds like learns nothing from the repeats, and its time grows with the length. The `condense` provider (`CONDENSE_ENABLED`, off by default; `services/condense`, plain signal analysis with librosa, no model weights) finds the parts that repeat in the 22050 Hz mono mix and answers a cut list: the parts to keep so that each sounds once, about 40 to 50 % of a usual song. It returns times only. AIR cuts the audio itself from the original (or from the vocals stem) in one ffmpeg run, with a 15 ms fade at every cut, in the format each provider asks for.
+
+| Reads the condensed version | Always reads the whole track |
+|---|---|
+| `clap`, `mert`, `muq`, `musicnn`, `panns`; `whisper` in the language mode; `openai_audio`, `gemini`, `qwen`, `qwen_local` (their clip is the best ranked parts within their duration limit instead of one window) | `ffmpeg`, `chromaprint`, `librosa`, `essentia`, `songformer`, `allinone`, `demucs`, `basicpitch`, `whisper` in the transcribe mode, `openai_transcribe`, `reccobeats`, `audd`, `acrcloud`: measurements, structure, lyrics and recognition need every second |
+
+`CONDENSE_PROVIDERS` is the list on the left; a provider taken out of it reads the whole track again. The rules:
+
+- The cut is used only when it removes something: a cut list that keeps 90 % of the track or more is ignored (`providers.CondenseMaxRatio`).
+- A track shorter than `CONDENSE_MIN_DURATION` (90 s) is not condensed and the service is not asked: the provider is `skipped`.
+- Nothing depends on it. When `condense` is off, unavailable, skipped or failed, every provider reads exactly what it read before; a condensed file that cannot be made is replaced by the original the same way.
+- `CONDENSE_MAX_SECONDS` caps the condensed version: the segments are taken by their rank (the most representative first) until the limit is full.
+- Times in the report are always times of the track. A provider that read the condensed version lists the kept parts in its `segments` with the label `condensed` (`debug.analyzed`), and its `audio_seconds` is the condensed length. `clap`, `mert` and `muq` read the whole track when `*_RETURN_SEGMENTS` is on, because the vector of a window belongs to its place in the track. `panns` leaves its tag timeline out when it read the condensed version. The windows `whisper` detected the language on are given in seconds of the track.
+- An embedding made from the condensed version carries `"input": "condensed"`. It is a vector of the same space as one made from the whole track, but not of the same audio: compare like with like when you rebuild an index.
 
 ### CPU mode and GPU mode
 
@@ -523,7 +540,7 @@ The model services have two builds. The CPU build is the default and runs anywhe
 | Build | `cmd/services.sh build` | `GPU=1 cmd/services.sh build` |
 | Start | `cmd/services.sh up` or `MODELS=1 cmd/run.sh` | `GPU=1 cmd/services.sh up` or `GPU=1 MODELS=1 cmd/run.sh` |
 | Compose | `docker compose --profile models up -d` | `docker compose -f docker-compose.yml -f docker-compose.gpu.yml --profile models up -d --build` |
-| Images | `angelsyou/air-<name>:<version>` | `angelsyou/air-<name>:<version>-gpu` for clap, demucs, whisper, allinone, mert, muq, panns, songformer; the CPU image for librosa, essentia, musicnn, basicpitch |
+| Images | `angelsyou/air-<name>:<version>` | `angelsyou/air-<name>:<version>-gpu` for clap, demucs, whisper, allinone, mert, muq, panns, songformer; the CPU image for librosa, essentia, musicnn, basicpitch, condense |
 | Whisper model | `base`, `int8` (the language of the vocals; `small` or larger for lyrics) | `large-v3-turbo`, `float16` (`WHISPER_GPU_MODEL`, `WHISPER_GPU_COMPUTE_TYPE`) |
 
 The GPU images use torch 2.7.1 built for CUDA 12.8 (Whisper: the CUDA 12.8 + cuDNN 9 base image). These are the first builds that support the RTX 50 and RTX PRO Blackwell cards; they also run on older cards. In GPU mode set `<NAME>_DEVICE=cuda` for these eight providers in the environment of `air` (`cmd/run.sh` does it with `GPU=1`): they then queue under `GPU_CONCURRENCY` instead of `CPU_CONCURRENCY`.
@@ -676,7 +693,7 @@ cmd/test.sh        # go vet and go test -race -count=1 ./...
 | `internal/providers` | Provider interface, registry, profiles, runner (stages, budget, reuse, async), HTTP client |
 | `internal/providers/*` | One package per external API; `local/` holds ffmpeg, chromaprint and the adapters of the model services |
 | `internal/aggregate` | Merges provider results into the technical, music, lyrics, structure and similarity blocks; builds the compact summary input |
-| `internal/audio` | ffprobe, the loudness, peak, silence, stereo and DC measurements, derived files (made once, shared) |
+| `internal/audio` | ffprobe, the loudness, peak, silence, stereo and DC measurements, derived files (made once, shared), the condensed version of a track from a cut list |
 | `internal/downloader`, `internal/security` | The download of the source file; redaction of secrets and presigned URLs |
 | `internal/pricing` | Prices from `config/pricing.json`, cost of usage, atomic budget reservations |
 | `internal/embeddings`, `internal/similarity`, `internal/schema` | Vector checks; artist and track dedupe; JSON Schema validator |

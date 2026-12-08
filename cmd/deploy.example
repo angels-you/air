@@ -21,18 +21,35 @@ MODELS_VERSION=latest
 NATS=nats://10.0.0.1:4222
 NATS_TOKEN=
 # own subjects: two air with the same ones share one queue
-JOBS=ai.air.in
-PROGRESS=ai.air.progress
-# the report comes in parts, each on its subject as soon as it is ready:
-# $RESULT.base .fingerprint .tone .struct .lyrics .genres .mood .sum .similar
-# .vectors, and $RESULT.complete at the end of the job (the only final message)
-RESULT=ai.air.result
+NATS_IN=ai.air.in
+NATS_PROGRESS=ai.air.progress
+# the report comes in parts, each on its subject as soon as it is ready;
+# complete is the end of the job (the only final message)
+NATS_RESULT_BASE=ai.air.result.base
+NATS_RESULT_FINGERPRINT=ai.air.result.fingerprint
+NATS_RESULT_TONE=ai.air.result.tone
+NATS_RESULT_STRUCT=ai.air.result.struct
+NATS_RESULT_LYRICS=ai.air.result.lyrics
+NATS_RESULT_GENRES=ai.air.result.genres
+NATS_RESULT_MOOD=ai.air.result.mood
+NATS_RESULT_SUM=ai.air.result.sum
+NATS_RESULT_SIMILAR=ai.air.result.similar
+NATS_RESULT_VECTORS=ai.air.result.vectors
+NATS_RESULT_COMPLETE=ai.air.result.complete
 
 # --- the report ------------------------------------------------------------------
 # technical, local, basic, standard, advanced, full (every provider that is on)
 PROFILE=full
 # true: a paid provider without a price in the image (config/pricing.json) is skipped
 STRICT_BUDGET=false
+# tracks at once
+WORKERS=2
+# providers of one track at once: not less than the providers of a track,
+# because a model waiting for the processor already holds one of these
+PROVIDER_CONCURRENCY=12
+# local models at once, for every track together; a model counts in 4 threads:
+# the threads of the server (nproc) / 4
+CPU_CONCURRENCY=2
 # the check page: empty PORT is no page; with a PORT the PASS is required
 PORT=
 PASS=
@@ -80,7 +97,10 @@ TRACKTAG_KEY=
 # in the list: it finds the sections of a track without waiting for demucs and
 # needs 5 GB more (the report takes its sections first; allinone still gives the
 # beats). On a CPU it is not faster than allinone; on a GPU it is.
-MODELS="librosa clap demucs whisper essentia allinone musicnn mert muq panns basicpitch"
+# condense is in the list too: it finds the repeats of a track so that clap,
+# mert, muq, musicnn, panns, whisper and the audio models of OpenAI, Gemini and
+# Qwen hear about half of it (about 1 GB while working, no weights).
+MODELS="librosa clap demucs whisper essentia allinone musicnn mert muq panns basicpitch condense"
 # the address their ports (20000 ...) are published on; 0.0.0.0 opens them to the network
 BIND=127.0.0.1
 
@@ -100,10 +120,11 @@ model() {
     panns)      echo "20009 8080 4g -e PANNS_DEVICE=cpu -e PANNS_THREADS=4 -e PANNS_MAX_UPLOAD_MB=256 -e PANNS_MAX_AUDIO_SECONDS=1800 -e PANNS_WINDOW_SECONDS=10 -e PANNS_DECODE_TIMEOUT=120 -e PANNS_QUEUE_TIMEOUT=120 -e PANNS_UPLOAD_TIMEOUT=60 --tmpfs /tmp:size=512m,mode=1777" ;;
     basicpitch) echo "20010 8080 3g -e ORT_DISABLE_TELEMETRY=1 --tmpfs /tmp:size=1g,mode=1777" ;;
     songformer) echo "20011 8080 8g -v air-songformer-models:/models/songformer:ro --tmpfs /tmp:size=1g,mode=1777" ;;
+    condense)   echo "20012 8080 2g --tmpfs /tmp:size=1g,mode=1777" ;;
     *)          echo "no model $1" >&2; exit 1 ;;
   esac
 }
-ALL="librosa clap demucs whisper essentia allinone musicnn mert muq panns basicpitch songformer"
+ALL="librosa clap demucs whisper essentia allinone musicnn mert muq panns basicpitch songformer condense"
 
 # ------------------------------------------------------------------------------------
 IP=${1:-$IP}
@@ -182,21 +203,24 @@ docker run -d --restart=always \
     -e WORKER_ID=$WORKER \
     -e NATS_URL='$NATS' \
     -e NATS_TOKEN='$NATS_TOKEN' \
-    -e NATS_IN=$JOBS \
-    -e NATS_RESULT_BASE=$RESULT.base \
-    -e NATS_RESULT_FINGERPRINT=$RESULT.fingerprint \
-    -e NATS_RESULT_TONE=$RESULT.tone \
-    -e NATS_RESULT_STRUCT=$RESULT.struct \
-    -e NATS_RESULT_LYRICS=$RESULT.lyrics \
-    -e NATS_RESULT_GENRES=$RESULT.genres \
-    -e NATS_RESULT_MOOD=$RESULT.mood \
-    -e NATS_RESULT_SUM=$RESULT.sum \
-    -e NATS_RESULT_SIMILAR=$RESULT.similar \
-    -e NATS_RESULT_VECTORS=$RESULT.vectors \
-    -e NATS_RESULT_COMPLETE=$RESULT.complete \
-    -e NATS_PROGRESS=$PROGRESS \
+    -e NATS_IN=$NATS_IN \
+    -e NATS_RESULT_BASE=$NATS_RESULT_BASE \
+    -e NATS_RESULT_FINGERPRINT=$NATS_RESULT_FINGERPRINT \
+    -e NATS_RESULT_TONE=$NATS_RESULT_TONE \
+    -e NATS_RESULT_STRUCT=$NATS_RESULT_STRUCT \
+    -e NATS_RESULT_LYRICS=$NATS_RESULT_LYRICS \
+    -e NATS_RESULT_GENRES=$NATS_RESULT_GENRES \
+    -e NATS_RESULT_MOOD=$NATS_RESULT_MOOD \
+    -e NATS_RESULT_SUM=$NATS_RESULT_SUM \
+    -e NATS_RESULT_SIMILAR=$NATS_RESULT_SIMILAR \
+    -e NATS_RESULT_VECTORS=$NATS_RESULT_VECTORS \
+    -e NATS_RESULT_COMPLETE=$NATS_RESULT_COMPLETE \
+    -e NATS_PROGRESS=$NATS_PROGRESS \
     -e REPORT_DEFAULT_PROFILE=$PROFILE \
     -e REPORT_STRICT_BUDGET=$STRICT_BUDGET \
+    -e WORKERS=$WORKERS \
+    -e PROVIDER_CONCURRENCY=$PROVIDER_CONCURRENCY \
+    -e CPU_CONCURRENCY=$CPU_CONCURRENCY \
     -e PORT='$PORT' \
     -e PASS='$PASS' \
     -e OPENAI_ENABLED=$(on "$OPENAI_KEY") \

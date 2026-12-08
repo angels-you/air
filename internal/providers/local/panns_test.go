@@ -328,7 +328,7 @@ func TestPANNsService(t *testing.T) {
 	}
 
 	a := NewPANNs(ServiceConfig{Enabled: true, URL: srv.URL, APIKey: "secret", Timeout: 10 * time.Second})
-	if a.Name() != "panns" || a.spec != audio.WAV32Mono || a.Check() != nil {
+	if a.Name() != "panns" || a.spec.Name() != audio.WAV32Mono.Name() || a.Check() != nil {
 		t.Fatalf("service %s %+v", a.Name(), a.spec)
 	}
 

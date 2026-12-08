@@ -35,6 +35,8 @@ func NewMuQ(cfg ServiceConfig) *Service {
 // MuQ-MuLan zero-shot tags against the dictionaries of
 // prompts/. The service embeds a label prompt once and keeps it, so
 // sending the dictionaries with every track costs nothing after the first.
+// It reads the condensed version of the track when there is one, unless
+// MUQ_RETURN_SEGMENTS is set: the windows are those of the whole track.
 func NewMuQWith(cfg MuQConfig) *Service {
 	var (
 		once    sync.Once
@@ -45,7 +47,7 @@ func NewMuQWith(cfg MuQConfig) *Service {
 	c := muq.New(cfg.URL, cfg.APIKey)
 	c.HTTP = &http.Client{}
 
-	return &Service{
+	s := &Service{
 		name: "muq", cfg: cfg.ServiceConfig, verified: true,
 		caps: []models.Capability{models.CapabilityAudioEmbedding, models.CapabilityGenre, models.CapabilityMood, models.CapabilityInstruments, models.CapabilityVocals},
 		spec: audio.Spec{Codec: "wav", SampleRate: 24000, Channels: 1},
@@ -80,6 +82,12 @@ func NewMuQWith(cfg MuQConfig) *Service {
 			return out, nil
 		},
 	}
+
+	if !cfg.ReturnSegments {
+		s.after, s.input = []string{providers.Condense}, condensed
+	}
+
+	return s
 }
 
 // muqPrompts is the folder of the zero-shot dictionaries.

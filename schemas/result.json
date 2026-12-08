@@ -165,6 +165,12 @@
             "type": "integer",
             "minimum": 1
           },
+          "input": {
+            "description": "condensed: the model heard the track without its repeats (the condense provider), absent: the track or the segment as it is",
+            "enum": [
+              "condensed"
+            ]
+          },
           "vector": {
             "type": "array",
             "items": {

@@ -523,3 +523,284 @@ func TestPreparerConversionFailed(t *testing.T) {
 		t.Error("failed conversion left a file")
 	}
 }
+
+// TestMerge: the keep list is ordered, joined where parts touch or
+// overlap, in milliseconds, and cut to the track.
+func TestMerge(t *testing.T) {
+	cases := []struct {
+		name     string
+		in       []Range
+		duration float64
+		want     []Range
+	}{
+		{"empty", nil, 100, nil},
+		{"ordered", []Range{{30, 40}, {0, 10}}, 0, []Range{{0, 10}, {30, 40}}},
+		{"adjacent", []Range{{0, 10}, {10, 20}, {25, 30}}, 0, []Range{{0, 20}, {25, 30}}},
+		{"overlapping", []Range{{0, 12}, {10, 20}, {11, 15}}, 0, []Range{{0, 20}}},
+		{"clamped", []Range{{-2, 5}, {90, 130}, {120, 140}}, 100, []Range{{0, 5}, {90, 100}}},
+		{"empty parts", []Range{{5, 5}, {9, 3}, {7, 8}}, 0, []Range{{7, 8}}},
+		{"milliseconds", []Range{{0.00049, 1.23456}}, 0, []Range{{0, 1.235}}},
+	}
+
+	for _, c := range cases {
+		if got := Merge(c.in, c.duration); !slices.Equal(got, c.want) {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+	}
+
+	if got := Total([]Range{{0, 10}, {30, 42.5}}); got != 22.5 {
+		t.Errorf("Total = %v", got)
+	}
+}
+
+// TestKeep: without a budget every segment is kept; with one the best
+// ranked first, the last cut to fit when enough is left, in time order.
+func TestKeep(t *testing.T) {
+	// verse 0-40 (rank 2), chorus 60-90 (rank 1), bridge 120-150 (rank 3), outro 200-204 (rank 4)
+	segments := []models.CutSegment{
+		{Start: 0, End: 40, Rank: 2},
+		{Start: 60, End: 90, Rank: 1},
+		{Start: 120, End: 150, Rank: 3},
+		{Start: 200, End: 204, Rank: 4},
+	}
+
+	cases := []struct {
+		name   string
+		budget float64
+		want   []Range
+	}{
+		{"no budget", 0, []Range{{0, 40}, {60, 90}, {120, 150}, {200, 204}}},
+		{"everything fits", 500, []Range{{0, 40}, {60, 90}, {120, 150}, {200, 204}}},
+		{"two fit exactly", 70, []Range{{0, 40}, {60, 90}}},
+		{"the third is cut", 80, []Range{{0, 40}, {60, 90}, {120, 130}}},
+		{"too little left for the third", 74, []Range{{0, 40}, {60, 90}}},
+		{"the second is cut", 45, []Range{{0, 15}, {60, 90}}},
+		{"shorter than the best", 20, []Range{{60, 80}}},
+		{"shorter than a piece", 3, []Range{{60, 63}}},
+	}
+
+	for _, c := range cases {
+		got := Keep(segments, c.budget)
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+		if c.budget > 0 && Total(got) > c.budget {
+			t.Errorf("%s: %v s over the budget", c.name, Total(got))
+		}
+	}
+
+	// the order of the list does not matter, the ranks do; neighbours are joined
+	if got := Keep([]models.CutSegment{{Start: 30, End: 60, Rank: 1}, {Start: 0, End: 30, Rank: 2}}, 0); !slices.Equal(got, []Range{{0, 60}}) {
+		t.Errorf("joined: %v", got)
+	}
+	if Keep(nil, 30) != nil {
+		t.Error("no segments, no parts")
+	}
+}
+
+// TestKeepName: every distinct keep list has its own file, the same list
+// the same file however it is written.
+func TestKeepName(t *testing.T) {
+	spec := func(keep ...Range) Spec { return Spec{Codec: "wav", SampleRate: 48000, Channels: 1, Keep: keep} }
+
+	a := spec(Range{0, 30}, Range{60, 90}).Name()
+	if !strings.HasPrefix(a, "audio_48000_mono_condensed_60s_") || !strings.HasSuffix(a, ".wav") || len(a) != len("audio_48000_mono_condensed_60s_")+8+len(".wav") {
+		t.Fatalf("name = %q", a)
+	}
+
+	seen := map[string]string{a: "first"}
+	for label, s := range map[string]Spec{
+		"same length, other parts": spec(Range{0, 30}, Range{61, 91}),
+		"one part":                 spec(Range{0, 60}),
+		"a millisecond":            spec(Range{0, 30}, Range{60, 90.001}),
+		"other rate":               {Codec: "wav", SampleRate: 16000, Channels: 1, Keep: []Range{{0, 30}, {60, 90}}},
+		"a stem":                   {Codec: "wav", SampleRate: 48000, Channels: 1, Label: "vocals", Keep: []Range{{0, 30}, {60, 90}}},
+		"no keep list":             WAV48Mono,
+	} {
+		name := s.Name()
+		if other, ok := seen[name]; ok {
+			t.Errorf("%s and %s share the file %s", label, other, name)
+		}
+		seen[name] = label
+	}
+
+	// written in another order or in two touching parts: the same parts
+	if b := spec(Range{60, 90}, Range{0, 10}, Range{10, 30}).Name(); b != a {
+		t.Errorf("the same parts: %s and %s", a, b)
+	}
+}
+
+// TestPreparerArgsKeep: a keep list is one ffmpeg run with a filter graph
+// of numbers only; the source stays an argument.
+func TestPreparerArgsKeep(t *testing.T) {
+	p := &Preparer{Probe: &Probe{Duration: 200}}
+	src := "/tmp/reporter/job-1/orig; rm -rf $HOME `x`.flac"
+	dst := "/tmp/reporter/job-1/prepared/x.wav"
+
+	args, err := p.Args(Spec{Codec: "wav", SampleRate: 16000, Channels: 1, Keep: []Range{{60, 90.5}, {0, 30}, {180, 200}}}, src, dst)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	graph := "[0:a:0]asplit=3[s0][s1][s2];" +
+		"[s0]atrim=start=0.000:end=30.000,asetpts=PTS-STARTPTS,afade=t=out:st=29.985:d=0.015[p0];" +
+		"[s1]atrim=start=60.000:end=90.500,asetpts=PTS-STARTPTS,afade=t=in:st=0:d=0.015,afade=t=out:st=30.485:d=0.015[p1];" +
+		"[s2]atrim=start=180.000:end=200.000,asetpts=PTS-STARTPTS,afade=t=in:st=0:d=0.015[p2];" +
+		"[p0][p1][p2]concat=n=3:v=0:a=1[out]"
+
+	want := []string{"-nostdin", "-hide_banner", "-loglevel", "error", "-protocol_whitelist", "file",
+		"-i", src, "-filter_complex", graph,
+		"-map", "[out]", "-vn", "-sn", "-dn", "-map_metadata", "-1",
+		"-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le", "-f", "wav", "-y", dst}
+	if !slices.Equal(args, want) {
+		t.Errorf("args =\n%q\nwant\n%q", args, want)
+	}
+
+	// one part needs no split and no concat; without a probe the end of the track is unknown
+	one, err := (&Preparer{}).Args(Spec{Codec: "mp3", Keep: []Range{{10, 20}}}, src, dst)
+	if err != nil || !slices.Contains(one, "[0:a:0]atrim=start=10.000:end=20.000,asetpts=PTS-STARTPTS,afade=t=in:st=0:d=0.015,afade=t=out:st=9.985:d=0.015[out]") {
+		t.Errorf("one part: %q %v", one, err)
+	}
+
+	// a part shorter than two fades
+	short, _ := p.Args(Spec{Codec: "wav", Keep: []Range{{10, 10.02}}}, src, dst)
+	if !slices.Contains(short, "[0:a:0]atrim=start=10.000:end=10.020,asetpts=PTS-STARTPTS,afade=t=in:st=0:d=0.010,afade=t=out:st=0.010:d=0.010[out]") {
+		t.Errorf("short part: %q", short)
+	}
+
+	for _, a := range args {
+		if a == "sh" || a == "-c" || strings.Contains(a, "loudnorm") || (a != src && strings.Contains(a, "rm -rf")) {
+			t.Errorf("unsafe or normalizing argument %q", a)
+		}
+	}
+
+	// a window and a keep list are two different cuts
+	if _, err := p.Args(Spec{Codec: "wav", Start: 5, Keep: []Range{{10, 20}}}, src, dst); err == nil {
+		t.Error("a keep list with a start accepted")
+	}
+}
+
+// TestFileSource: times of a condensed file are mapped to the track
+// through its parts, times of a window by its start.
+func TestFileSource(t *testing.T) {
+	// 0-30 of the file is 10-40 of the track, 30-50 is 100-120, 50-60 is 200-210
+	f := &File{Duration: 60, Keep: []Range{{10, 40}, {100, 120}, {200, 210}}}
+
+	for at, want := range map[float64]float64{0: 10, 12.5: 22.5, 29.999: 39.999, 30: 100, 45: 115, 50: 200, 59: 209, 60: 210, 75: 210, -1: 10} {
+		if got := f.Source(at); got != want {
+			t.Errorf("Source(%v) = %v, want %v", at, got, want)
+		}
+	}
+
+	spans := []struct {
+		start, end float64
+		want       []Range
+	}{
+		{0, 30, []Range{{10, 40}}},
+		{5, 10, []Range{{15, 20}}},
+		{30, 50, []Range{{100, 120}}},
+		{25, 35, []Range{{35, 40}, {100, 105}}},
+		{20, 60, []Range{{30, 40}, {100, 120}, {200, 210}}},
+		{29.9995, 40, []Range{{100, 110}}},
+		{55, 90, []Range{{205, 210}}},
+		{70, 90, nil},
+		{10, 10, nil},
+	}
+	for _, c := range spans {
+		got := f.Parts(c.start, c.end)
+		if !slices.Equal(got, c.want) {
+			t.Errorf("Parts(%v, %v) = %v, want %v", c.start, c.end, got, c.want)
+		}
+
+		span, ok := f.Span(c.start, c.end)
+		if ok != (len(c.want) == 1) || (ok && span != c.want[0]) {
+			t.Errorf("Span(%v, %v) = %v %v", c.start, c.end, span, ok)
+		}
+	}
+
+	if got := f.Analyzed("full"); !slices.Equal(got, []models.AnalyzedSegment{{Start: 10, End: 40, Label: "condensed"}, {Start: 100, End: 120, Label: "condensed"}, {Start: 200, End: 210, Label: "condensed"}}) || !f.Condensed() {
+		t.Errorf("Analyzed = %v", got)
+	}
+
+	// a window of the track
+	w := &File{Duration: 30, Spec: Spec{Start: 60, Duration: 30}}
+	if w.Condensed() || w.Source(12) != 72 || !slices.Equal(w.Parts(5, 10), []Range{{65, 70}}) || !slices.Equal(w.Analyzed("window"), []models.AnalyzedSegment{{Start: 60, End: 90, Label: "window"}}) {
+		t.Errorf("window: %v %v %v", w.Source(12), w.Parts(5, 10), w.Analyzed("window"))
+	}
+
+	var none *File
+	if none.Condensed() {
+		t.Error("no file is not condensed")
+	}
+}
+
+// TestPreparerKeep cuts a generated signal with ffmpeg: the file is as
+// long as its parts, made once, and a stem is cut the same way.
+func TestPreparerKeep(t *testing.T) {
+	src := lavfi(t, "tone.flac", "-f", "lavfi", "-i", "sine=frequency=440:duration=20", "-ac", "2", "-c:a", "flac")
+	stem := lavfi(t, "vocals.wav", "-f", "lavfi", "-i", "sine=frequency=880:duration=20", "-c:a", "pcm_s16le")
+	bin, runs := counting(t)
+	tools := &Tools{FFmpeg: "ffmpeg", FFprobe: "ffprobe"}
+
+	prep := &Preparer{Tools: &Tools{FFmpeg: bin}, Original: src, Probe: &Probe{Duration: 20, Channels: 2, SampleRate: 44100}, Dir: t.TempDir(), Context: context.Background()}
+	ctx := context.Background()
+
+	// out of order, overlapping and past the end: 2-5, 8-12.5, 15-20
+	keep := []Range{{15, 30}, {2, 5}, {8, 11}, {10, 12.5}}
+	spec := Spec{Codec: "wav", SampleRate: 16000, Channels: 1, Keep: keep}
+
+	f, err := prep.Get(ctx, spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := []Range{{2, 5}, {8, 12.5}, {15, 20}}
+	if !slices.Equal(f.Keep, want) || f.Duration != 12.5 || !f.Condensed() || filepath.Base(f.Path) != f.Spec.Name() || f.Size == 0 {
+		t.Fatalf("file = %+v", f)
+	}
+
+	p, err := tools.Probe(ctx, f.Path)
+	if err != nil || math.Abs(p.Duration-12.5) > 0.05 || p.SampleRate != 16000 || p.Channels != 1 || p.Codec != "pcm_s16le" {
+		t.Fatalf("probe = %+v %v", p, err)
+	}
+
+	// the same parts again: the same file, no second run
+	again, err := prep.Get(ctx, Spec{Codec: "wav", SampleRate: 16000, Channels: 1, Keep: want})
+	if err != nil || again.Path != f.Path {
+		t.Fatalf("again = %+v %v", again, err)
+	}
+	if n := runs(); n != 1 {
+		t.Errorf("ffmpeg ran %d times for one keep list", n)
+	}
+
+	// one part, as mp3
+	one, err := prep.Get(ctx, Spec{Codec: "mp3", Channels: 1, Bitrate: 96, Keep: []Range{{4, 10}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p, err := tools.Probe(ctx, one.Path); err != nil || math.Abs(p.Duration-6) > 0.15 || one.Duration != 6 {
+		t.Fatalf("one part: %+v %v", p, err)
+	}
+
+	// a stem of the job is cut by the same list
+	s := spec
+	s.Source, s.Label = stem, "vocals"
+	v, err := prep.Get(ctx, s)
+	if err != nil || v.Path == f.Path || !strings.HasPrefix(filepath.Base(v.Path), "vocals_16000_mono_condensed_12.5s_") {
+		t.Fatalf("stem = %+v %v", v, err)
+	}
+	if p, err := tools.Probe(ctx, v.Path); err != nil || math.Abs(p.Duration-12.5) > 0.05 {
+		t.Fatalf("stem probe = %+v %v", p, err)
+	}
+
+	// nothing of the list is inside the track
+	if _, err := prep.Get(ctx, Spec{Codec: "wav", Keep: []Range{{25, 30}}}); code(err) != models.CodeConversionFailed {
+		t.Errorf("outside the track: %v", err)
+	}
+
+	// the whole track is still the whole track
+	full, err := prep.Get(ctx, WAV16Mono)
+	if err != nil || full.Condensed() || full.Duration != 20 {
+		t.Fatalf("full = %+v %v", full, err)
+	}
+}

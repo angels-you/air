@@ -19,7 +19,7 @@ import (
 
 // Spec is one derived audio file a provider asks for. Zero values keep
 // the source: SampleRate 0 keeps the rate, Channels 0 the channels,
-// Duration 0 the whole track.
+// Duration 0 the whole track. A Spec holds a slice: compare two by Name.
 type Spec struct {
 	Codec      string  // wav (pcm 16 bit), flac, mp3
 	SampleRate int     // Hz
@@ -29,6 +29,11 @@ type Spec struct {
 	Duration   float64 // seconds
 	Source     string  // empty: the original; else a local file of the job (a stem)
 	Label      string  // file name prefix, default audio (vocals for a stem)
+
+	// Keep are the parts of the source to join into a condensed version,
+	// empty: all of it. The Preparer merges them and cuts them to the
+	// track; Start and Duration are not used with them.
+	Keep []Range
 }
 
 // The standard files of the specification.
@@ -46,7 +51,8 @@ var (
 
 // Name is the file name of the spec: audio_44100_stereo.wav,
 // audio_128.mp3, preview_30s.mp3, audio_16000_mono_60s_30s.wav for a
-// clip at 60 s of 30 s.
+// clip at 60 s of 30 s, audio_48000_mono_condensed_92.4s_1a2b3c4d.wav
+// for a keep list of 92.4 s (the digits tell two lists apart).
 func (a Spec) Name() string {
 	label := a.Label
 	if label == "" {
@@ -75,6 +81,10 @@ func (a Spec) Name() string {
 
 	if a.Duration > 0 {
 		parts = append(parts, num(a.Start)+"s", num(a.Duration)+"s")
+	}
+
+	if len(a.Keep) > 0 {
+		parts = append(parts, keepName(Merge(a.Keep, 0)))
 	}
 
 	return strings.Join(parts, "_") + "." + a.Codec
@@ -106,6 +116,10 @@ type File struct {
 	Size     int64
 	Duration float64 // seconds of audio in the file
 	Elapsed  time.Duration
+
+	// Keep are the parts of the source the file is joined from, in the
+	// order of time (a condensed file); empty: one part from Spec.Start
+	Keep []Range
 }
 
 // Preparer makes the derived files of one job, each at most once even
@@ -132,10 +146,19 @@ type prepared struct {
 	err  error
 }
 
-// Get is the file of spec, made on the first call.
+// Get is the file of spec, made on the first call. A keep list is first
+// merged and cut to the track, so the same parts are the same file
+// however they were written.
 func (a *Preparer) Get(ctx context.Context, spec Spec) (*File, error) {
 	if spec.Source == "" && a.original(spec) {
 		return &File{Path: a.Original, Spec: spec, Duration: a.Probe.Duration}, nil
+	}
+
+	if len(spec.Keep) > 0 {
+		spec.Keep = Merge(spec.Keep, a.Probe.Duration)
+		if len(spec.Keep) == 0 {
+			return nil, models.NewError(models.CodeConversionFailed, "the keep list has no part inside the track", false, nil)
+		}
 	}
 
 	key := spec.Source + "|" + spec.Name()
@@ -166,7 +189,7 @@ func (a *Preparer) Get(ctx context.Context, spec Spec) (*File, error) {
 
 // original reports a spec the original already satisfies.
 func (a *Preparer) original(spec Spec) bool {
-	return spec.Codec == "" && spec.SampleRate == 0 && spec.Channels == 0 && spec.Duration == 0
+	return spec.Codec == "" && spec.SampleRate == 0 && spec.Channels == 0 && spec.Duration == 0 && len(spec.Keep) == 0
 }
 
 // run makes one file under the job context.
@@ -259,14 +282,24 @@ func (a *Preparer) convert(ctx context.Context, spec Spec) (*File, error) {
 	if spec.Duration > 0 && spec.Duration < dur {
 		dur = spec.Duration
 	}
+	if len(spec.Keep) > 0 {
+		dur = Total(spec.Keep)
+	}
 
-	return &File{Path: dst, Spec: spec, Size: st.Size(), Duration: max(dur, 0), Elapsed: time.Since(started)}, nil
+	return &File{Path: dst, Spec: spec, Size: st.Size(), Duration: max(dur, 0), Elapsed: time.Since(started), Keep: spec.Keep}, nil
 }
 
 // Args is the ffmpeg command line: the first audio stream only, no
-// video, cover or subtitles, no loudness change, local files only.
+// video, cover or subtitles, no loudness change, local files only. A
+// keep list is one run too: its parts are cut and joined by a filter
+// graph (keepFilter) before the resampling.
 func (a *Preparer) Args(spec Spec, src, dst string) ([]string, error) {
 	args := []string{"-nostdin", "-hide_banner", "-loglevel", "error", "-protocol_whitelist", "file"}
+
+	keep := Merge(spec.Keep, 0)
+	if len(keep) > 0 && (spec.Start > 0 || spec.Duration > 0) {
+		return nil, models.NewError(models.CodeInternal, "a keep list with a start or a duration", false, nil)
+	}
 
 	if spec.Start > 0 {
 		args = append(args, "-ss", num3(spec.Start))
@@ -278,7 +311,16 @@ func (a *Preparer) Args(spec Spec, src, dst string) ([]string, error) {
 		args = append(args, "-t", num3(spec.Duration))
 	}
 
-	args = append(args, "-map", "0:a:0", "-vn", "-sn", "-dn", "-map_metadata", "-1")
+	if len(keep) > 0 {
+		duration := 0.0
+		if a.Probe != nil {
+			duration = a.Probe.Duration
+		}
+
+		args = append(args, "-filter_complex", keepFilter(keep, duration), "-map", "[out]", "-vn", "-sn", "-dn", "-map_metadata", "-1")
+	} else {
+		args = append(args, "-map", "0:a:0", "-vn", "-sn", "-dn", "-map_metadata", "-1")
+	}
 
 	if spec.SampleRate > 0 {
 		args = append(args, "-ar", strconv.Itoa(spec.SampleRate))

@@ -285,7 +285,7 @@ func TestMusiCNNService(t *testing.T) {
 	defer srv.Close()
 
 	a := NewMusiCNN(ServiceConfig{Enabled: true, URL: srv.URL, APIKey: "secret"})
-	if a.Name() != "musicnn" || a.spec != audio.WAV16Mono || a.Check() != nil {
+	if a.Name() != "musicnn" || a.spec.Name() != audio.WAV16Mono.Name() || a.Check() != nil {
 		t.Fatal("service", a.Name(), a.spec)
 	}
 

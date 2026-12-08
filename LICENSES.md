@@ -35,6 +35,7 @@ Each local model is its own image. Weights are baked into the image at build tim
 | `songformer` | SongFormer: CC BY 4.0 (the repository licence); MusicFM code MIT; MuQ code MIT | SongFormer checkpoint: CC BY 4.0 (attribution required). It runs on two encoders: MusicFM `pretrained_msd.pt` (MIT) and `OpenMuQ/MuQ-large-msd-iter` (**CC BY-NC 4.0**). Only `config.json` of `facebook/wav2vec2-conformer-rope-large-960h-ft` (Apache-2.0) is used, none of its weights. | **No** without a licence from Tencent for MuQ: the sections are derived from its weights. The weights are not in the image. |
 | `panns` | MIT | CC BY 4.0 (Zenodo 3987831, attribution required); trained on AudioSet | Check. The AudioSet ontology used for grouping is CC BY-SA 4.0. |
 | `basicpitch` | Apache-2.0 | In the same Apache-2.0 package; some training sets are research-only | Check |
+| `condense` | Own code of this repository, on librosa (ISC), numba (BSD-2), numpy/scipy (BSD-3), soundfile (BSD-3 with LGPL libsndfile), FastAPI (MIT) and uvicorn (BSD-3) | No weights | Yes |
 | Qwen Omni (local container) | — | The licence of the weights you serve | Check |
 
 The Debian FFmpeg in these images is a GPL build, used as a separate program. PyTorch is BSD-3-Clause, TensorFlow and ONNX Runtime are Apache-2.0 and MIT.

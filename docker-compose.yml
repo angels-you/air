@@ -298,6 +298,24 @@ services:
         limits:
           memory: 8g
 
+  # no weights: the repeats of a track, so that the listening models hear each part once
+  air-condense:
+    profiles: ["models"]
+    image: angelsyou/air-condense:${AIR_SERVICES_VERSION:-latest}
+    build: services/condense
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:size=1g,mode=1777
+    deploy:
+      resources:
+        limits:
+          memory: 2g
+
   # one-off weight downloads: docker compose --profile weights run --rm essentia-weights
   essentia-weights:
     profiles: ["weights"]

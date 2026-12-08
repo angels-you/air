@@ -15,7 +15,7 @@ func clean(t *testing.T, env map[string]string) {
 	t.Helper()
 	for _, kv := range os.Environ() {
 		k, _, _ := strings.Cut(kv, "=")
-		for _, p := range []string{"NATS_", "OPENAI_", "APP_", "REPORT_", "CLAP_", "WHISPER_", "ALLOWED_", "ALLOW_", "TEMP_", "NO_TRAINING", "PORT", "PASS", "WEB_", "HEALTH_"} {
+		for _, p := range []string{"NATS_", "OPENAI_", "APP_", "REPORT_", "CLAP_", "WHISPER_", "CONDENSE_", "ALLOWED_", "ALLOW_", "TEMP_", "NO_TRAINING", "PORT", "PASS", "WEB_", "HEALTH_"} {
 			if strings.HasPrefix(k, p) {
 				t.Setenv(k, "")
 				os.Unsetenv(k)
@@ -46,6 +46,44 @@ func TestLoadDefaults(t *testing.T) {
 	}
 	if c.MaxCost != 0.10 || !c.StrictBudget || c.DefaultProfile != "standard" {
 		t.Fatalf("report defaults: %+v", c)
+	}
+
+	// condense is off; when on, tracks from 90 s, no limit, the listening models read it
+	d := c.Condense
+	if d.Enabled || d.URL != "http://air-condense:8080" || d.Timeout != 120*time.Second || d.MinDuration != 90*time.Second || d.MaxSeconds != 0 ||
+		d.BlockSeconds != 0 || d.Threshold != 0 || d.MinKeepSeconds != 0 || strings.Join(d.Providers, ",") != "clap,mert,muq,musicnn,panns,whisper,openai_audio,gemini,qwen,qwen_local" {
+		t.Fatalf("condense defaults: %+v", d)
+	}
+}
+
+// TestCondense: the CONDENSE_* keys, the readers as a comma list.
+func TestCondense(t *testing.T) {
+	clean(t, map[string]string{
+		"APP_ENV":                   "development",
+		"CONDENSE_ENABLED":          "true",
+		"CONDENSE_URL":              "http://127.0.0.1:20012",
+		"CONDENSE_MIN_DURATION":     "2m",
+		"CONDENSE_MAX_SECONDS":      "90s",
+		"CONDENSE_BLOCK_SECONDS":    "8",
+		"CONDENSE_THRESHOLD":        "0.75",
+		"CONDENSE_MIN_KEEP_SECONDS": "45",
+		"CONDENSE_PROVIDERS":        "clap, panns",
+	})
+
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	d := c.Condense
+	if !d.Enabled || d.URL != "http://127.0.0.1:20012" || d.MinDuration != 2*time.Minute || d.MaxSeconds != 90*time.Second || d.BlockSeconds != 8 ||
+		d.Threshold != 0.75 || d.MinKeepSeconds != 45 || len(d.Providers) != 2 || d.Providers[0] != "clap" || d.Providers[1] != "panns" {
+		t.Fatalf("condense: %+v", d)
+	}
+
+	clean(t, map[string]string{"APP_ENV": "development", "CONDENSE_THRESHOLD": "1.5"})
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "CONDENSE_THRESHOLD") {
+		t.Fatalf("a threshold over 1: %v", err)
 	}
 }
 

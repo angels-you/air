@@ -53,7 +53,8 @@ func (a *Audio) Info() providers.Info {
 	return providers.Info{
 		Kind:       models.KindAPI,
 		Stage:      providers.StageAnalyze,
-		AfterAny:   providers.StructureLocal, // the chorus window when known
+		After:      []string{providers.Condense}, // the condensed clip when there is one
+		AfterAny:   providers.StructureLocal,     // the chorus window when known
 		Audio:      []audio.Spec{audioSpec},
 		SendsAudio: true,
 		Verified:   true,
@@ -123,7 +124,7 @@ type chatResponse struct {
 
 // Analyze sends the clip.
 func (a *Audio) Analyze(ctx context.Context, req *providers.Request) (*models.ProviderResult, error) {
-	f, err := multimodal.Clip(ctx, req, a.cfg.AudioMaxDuration, a.cfg.AudioWindow, audioSpec)
+	f, err := multimodal.Clip(ctx, req, a.Name(), a.cfg.AudioMaxDuration, a.cfg.AudioWindow, audioSpec)
 	if err != nil {
 		return nil, err
 	}
@@ -175,7 +176,7 @@ func (a *Audio) Analyze(ctx context.Context, req *providers.Request) (*models.Pr
 	}
 	r.Version = r.Model
 	r.AudioSeconds = providers.Seconds(f.Duration)
-	r.Segments = []models.AnalyzedSegment{{Start: f.Spec.Start, End: f.Spec.Start + f.Duration, Label: "clip"}}
+	r.Segments = f.Analyzed("clip")
 
 	if out.Usage != nil {
 		r.Usage = &models.Usage{
