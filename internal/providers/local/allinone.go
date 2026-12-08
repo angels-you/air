@@ -11,12 +11,14 @@ import (
 	"github.com/angels-you/air/internal/audio"
 	"github.com/angels-you/air/internal/providers"
 	"github.com/angels-you/air/models"
+	"github.com/angels-you/air/models/section"
 	allinone "github.com/angels-you/air/services/allinone/client"
+	"github.com/angels-you/air/services/structure"
 )
 
 // NewAllInOne is the allinone service (services/allinone): beats,
 // downbeats, bars and the sections of the track (intro, verse, chorus,
-// bridge, inst, solo, break, outro) from the All-In-One model.
+// bridge, instrumental, solo, break, outro) from the All-In-One model.
 //
 // The model reads the four htdemucs stems of the track. When demucs ran
 // in this job with that model its stems are uploaded and the service
@@ -221,25 +223,26 @@ func allInOneSections(out *Output, r *allinone.Result) {
 	f := out.Features
 	downbeats := allInOneFinite(r.Downbeats)
 
-	var structure, sections []any
+	var items, sections []any
 	var sequence []string
-	length := map[string]float64{}
-	count := map[string]int{}
-	runs := map[string]int{}
+	length := map[section.Type]float64{}
+	count := map[section.Type]int{}
+	runs := map[section.Type]int{}
 	var span float64
 	var firstChorus *float64
 
 	for _, s := range allInOneClean(r.Segments) {
-		label := s.Label
+		// the names of the model become section types here, after the clean
+		label := structure.Type(s.Label)
 
-		item := map[string]any{"start": round3(s.Start), "end": round3(s.End), "label": label}
+		item := map[string]any{"start": round3(s.Start), "end": round3(s.End), "label": string(label)}
 		if s.Confidence != nil {
 			item["confidence"] = *s.Confidence
 		}
-		structure = append(structure, item)
+		items = append(items, item)
 
 		// the same section with what the typed structure has no place for
-		more := map[string]any{"start": round3(s.Start), "end": round3(s.End), "label": label, "duration": round3(s.End - s.Start)}
+		more := map[string]any{"start": round3(s.Start), "end": round3(s.End), "label": string(label), "duration": round3(s.End - s.Start)}
 		if s.Confidence != nil {
 			more["confidence"] = *s.Confidence
 		}
@@ -252,34 +255,35 @@ func allInOneSections(out *Output, r *allinone.Result) {
 		sections = append(sections, more)
 
 		// neighbours with one label are one part of the song cut in two
-		if len(sequence) == 0 || sequence[len(sequence)-1] != label {
+		if len(sequence) == 0 || sequence[len(sequence)-1] != string(label) {
 			runs[label]++
 		}
 
-		sequence = append(sequence, label)
-		length[label] += s.End - s.Start
+		sequence = append(sequence, string(label))
 		count[label]++
+
+		length[label] += s.End - s.Start
 		span += s.End - s.Start
 
-		if label == "chorus" && firstChorus == nil {
+		if label == section.Chorus && firstChorus == nil {
 			start := round3(s.Start)
 			firstChorus = &start
 		}
 	}
 
-	if len(structure) == 0 {
+	if len(items) == 0 {
 		out.Warnings = append(out.Warnings, "no sections detected")
 		return
 	}
 
-	out.Data["structure"] = structure
+	out.Data["structure"] = items
 	out.Data["sections"] = sections
 	out.Data["section_sequence"] = sequence
 	out.Data["section_confidence_type"] = "mean_softmax_probability"
 
-	f["sections_count"] = len(structure)
-	f["chorus_count"] = runs["chorus"]
-	f["verse_count"] = runs["verse"]
+	f["sections_count"] = len(items)
+	f["chorus_count"] = runs[section.Chorus]
+	f["verse_count"] = runs[section.Verse]
 	if firstChorus != nil {
 		f["first_chorus_start"] = *firstChorus
 	}
@@ -287,15 +291,11 @@ func allInOneSections(out *Output, r *allinone.Result) {
 	// share of the track every kind of section takes
 	shares := map[string]any{}
 	counts := map[string]any{}
-	labels := make([]string, 0, len(length))
-	for label := range length {
-		labels = append(labels, label)
-	}
-	sort.Strings(labels)
-
-	for _, label := range labels {
-		shares[label] = round3(length[label] / span)
-		counts[label] = count[label]
+	for label, n := range count {
+		counts[string(label)] = n
+		if span > 0 {
+			shares[string(label)] = round3(length[label] / span)
+		}
 	}
 	f["section_shares"] = shares
 	f["section_counts"] = counts

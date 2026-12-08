@@ -81,11 +81,11 @@ type Value struct {
 
 // Highlight is a notable moment.
 type Highlight struct {
-	Start    float64 `json:"start"` // seconds
-	End      float64 `json:"end"`   // seconds
-	Label    string  `json:"label"`
-	Reason   string  `json:"reason,omitempty"`
-	Provider string  `json:"provider,omitempty"`
+	Start    float64      `json:"start"` // seconds
+	End      float64      `json:"end"`   // seconds
+	Label    section.Type `json:"label"`
+	Reason   string       `json:"reason,omitempty"`
+	Provider string       `json:"provider,omitempty"`
 }
 
 // Recognition is the identification of a released recording.

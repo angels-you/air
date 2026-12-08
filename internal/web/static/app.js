@@ -461,7 +461,7 @@
     );
   }
 
-  const COLORS = { intro: "#6d7bbd", verse: "#5bb14f", chorus: "#c98a1b", bridge: "#c77d9c", outro: "#6d7bbd", instrumental: "#4f9aa8", break: "#777", solo: "#c9473f" };
+  const COLORS = { intro: "#6d7bbd", verse: "#5bb14f", chorus: "#c98a1b", bridge: "#c77d9c", outro: "#6d7bbd", instrumental: "#4f9aa8", break: "#777", solo: "#c9473f", pre: "#a0b04a", silence: "#333", unknown: "#555" };
 
   function structureCard(list, duration, highlights) {
     list = list || [];

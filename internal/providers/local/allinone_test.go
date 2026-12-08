@@ -17,7 +17,9 @@ import (
 	"github.com/angels-you/air/internal/audio"
 	"github.com/angels-you/air/internal/providers"
 	"github.com/angels-you/air/models"
+	"github.com/angels-you/air/models/section"
 	allinone "github.com/angels-you/air/services/allinone/client"
+	"github.com/angels-you/air/services/structure"
 )
 
 // allInOneAnswer is a real answer of the service (harmonix-all on CPU,
@@ -82,7 +84,7 @@ func TestAllInOneOutput(t *testing.T) {
 	}
 
 	shares, _ := f["section_shares"].(map[string]any)
-	if shares["chorus"] != 0.417 || shares["verse"] != 0.295 || shares["intro"] != 0.139 || shares["start"] != nil {
+	if shares["chorus"] != 0.417 || shares["verse"] != 0.295 || shares["intro"] != 0.139 || shares["silence"] != nil {
 		t.Errorf("shares: %v", shares)
 	}
 
@@ -158,7 +160,7 @@ func TestAllInOneClean(t *testing.T) {
 
 	// real silence around the music stays
 	got = allInOneClean([]allinone.Segment{{Start: 0, End: 2.5, Label: "start"}, {Start: 2.5, End: 60, Label: "verse"}, {Start: 60, End: 63, Label: "end"}})
-	if len(got) != 3 || got[0].Label != "start" || got[2].Label != "end" {
+	if len(got) != 3 || got[0].Label != "start" || got[2].Label != "end" || structure.Type(got[0].Label) != section.Silence {
 		t.Fatalf("%+v", got)
 	}
 
@@ -386,4 +388,29 @@ func TestAllInOneLive(t *testing.T) {
 
 	b, _ := json.MarshalIndent(map[string]any{"features": out.Features, "data": dropLarge(out.Data), "warnings": out.Warnings, "structure": r.Out.Structure}, "", " ")
 	t.Logf("%s", b)
+}
+
+// TestAllInOneTypes gives every label out as a section type.
+func TestAllInOneTypes(t *testing.T) {
+	out := allInOneOutput(allInOneResult(t, `{"model":"harmonix-all","duration":70,"bpm":null,"beats":[],"downbeats":[],
+		"beat_positions":[],"beat_strength":null,"downbeat_strength":null,"segments":[
+		{"start":0,"end":5,"label":"start"},{"start":5,"end":35,"label":"inst"},{"start":35,"end":65,"label":"chorus"},{"start":65,"end":70,"label":"end"}]}`))
+
+	seq, _ := out.Data["section_sequence"].([]string)
+	if strings.Join(seq, " ") != "silence instrumental chorus silence" {
+		t.Errorf("sequence: %v", seq)
+	}
+
+	shares, _ := out.Features["section_shares"].(map[string]any)
+	counts, _ := out.Features["section_counts"].(map[string]any)
+	// the shares are of the whole track, the silence around the music included
+	if shares["instrumental"] != 0.429 || shares["chorus"] != 0.429 || shares["silence"] != 0.143 || counts["silence"] != 2 || out.Features["chorus_count"] != 1 {
+		t.Errorf("shares %v counts %v features %v", shares, counts, out.Features)
+	}
+
+	for _, it := range out.Data["structure"].([]any) {
+		if l, _ := it.(map[string]any)["label"].(string); !section.Type(l).Valid() {
+			t.Errorf("label %q is no section type", l)
+		}
+	}
 }

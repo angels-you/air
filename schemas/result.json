@@ -115,10 +115,26 @@
       ]
     },
     "structure": {
-      "type": "array"
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "enum": ["intro","verse","bridge","chorus","pre","outro","instrumental","solo","break","silence","unknown"]
+          }
+        }
+      }
     },
     "highlights": {
-      "type": "array"
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "enum": ["intro","verse","bridge","chorus","pre","outro","instrumental","solo","break","silence","unknown"]
+          }
+        }
+      }
     },
     "similar_artists": {
       "type": "array"

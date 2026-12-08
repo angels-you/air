@@ -15,6 +15,7 @@ import (
 	"github.com/angels-you/air/internal/embeddings"
 	"github.com/angels-you/air/internal/similarity"
 	"github.com/angels-you/air/models"
+	"github.com/angels-you/air/models/section"
 )
 
 // Preferences: for each value, the providers in order of trust.
@@ -559,8 +560,8 @@ func (a *builder) structure() {
 			s.Provider = r.Provider
 			a.report.Structure = append(a.report.Structure, s)
 
-			if s.Label == "chorus" {
-				a.report.Highlights = append(a.report.Highlights, models.Highlight{Start: s.Start, End: s.End, Label: "chorus", Provider: r.Provider})
+			if s.Label == section.Chorus {
+				a.report.Highlights = append(a.report.Highlights, models.Highlight{Start: s.Start, End: s.End, Label: section.Chorus, Provider: r.Provider})
 			}
 		}
 

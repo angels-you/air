@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/angels-you/air/models"
+	"github.com/angels-you/air/models/section"
 )
 
 // Spec is one derived audio file a provider asks for. Zero values keep
@@ -345,7 +346,7 @@ func Windows(duration float64, mode string, length float64, count int, structure
 		return one(duration-length, mode)
 	case WindowChorus:
 		for _, s := range structure {
-			if s.Label == "chorus" {
+			if s.Label == section.Chorus {
 				return one(s.Start, mode)
 			}
 		}
