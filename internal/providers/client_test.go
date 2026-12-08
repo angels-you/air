@@ -3,6 +3,7 @@ package providers
 import (
 	"context"
 	"errors"
+	"io"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -340,6 +341,11 @@ func TestFormRequest(t *testing.T) {
 	os.WriteFile(path, []byte("RIFFdata"), 0o600)
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// a length, not a chunked body: ACRCloud answers 3002 to chunks
+		if r.ContentLength <= 0 || len(r.TransferEncoding) > 0 {
+			w.WriteHeader(411)
+			return
+		}
 		if err := r.ParseMultipartForm(1 << 20); err != nil {
 			w.WriteHeader(400)
 			return
@@ -350,6 +356,10 @@ func TestFormRequest(t *testing.T) {
 			return
 		}
 		defer f.Close()
+		if b, _ := io.ReadAll(f); string(b) != "RIFFdata" || h.Header.Get("Content-Type") != "audio/wav" {
+			w.WriteHeader(400)
+			return
+		}
 		w.Write([]byte(`{}`))
 	}))
 	defer srv.Close()

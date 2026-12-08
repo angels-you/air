@@ -69,7 +69,8 @@ func JSONRequest(method, url string, body any, headers map[string]string) func(c
 }
 
 // Form is a multipart body with fields and one file, streamed from disk
-// for every attempt.
+// for every attempt. The request has a Content-Length: some APIs (ACRCloud)
+// refuse a chunked body.
 type Form struct {
 	Fields    [][2]string
 	FileField string
@@ -77,6 +78,15 @@ type Form struct {
 	FilePath  string
 	FileMIME  string
 }
+
+// body is the form of one attempt: head, the file, the closing boundary.
+type body struct {
+	io.Reader
+	file *os.File
+}
+
+// Close the file.
+func (a body) Close() error { return a.file.Close() }
 
 // Request builds the multipart request for every attempt.
 func (a *Form) Request(url string, headers map[string]string) func(ctx context.Context) (*http.Request, error) {
@@ -86,44 +96,46 @@ func (a *Form) Request(url string, headers map[string]string) func(ctx context.C
 			return nil, models.NewError(models.CodeInternal, "cannot open the audio", false, err)
 		}
 
-		pr, pw := io.Pipe()
-		mw := multipart.NewWriter(pw)
-
-		go func() {
-			defer f.Close()
-
-			for _, kv := range a.Fields {
-				if err := mw.WriteField(kv[0], kv[1]); err != nil {
-					pw.CloseWithError(err)
-					return
-				}
-			}
-
-			h := make(textproto.MIMEHeader)
-			h.Set("Content-Disposition", fmt.Sprintf(`form-data; name="%s"; filename="%s"`, a.FileField, filepath.Base(a.FileName)))
-			h.Set("Content-Type", a.FileMIME)
-
-			part, err := mw.CreatePart(h)
-			if err != nil {
-				pw.CloseWithError(err)
-				return
-			}
-
-			_, err = io.Copy(part, f)
-			if err != nil {
-				pw.CloseWithError(err)
-				return
-			}
-
-			pw.CloseWithError(mw.Close())
-		}()
-
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, pr)
+		st, err := f.Stat()
 		if err != nil {
-			pr.Close()
+			f.Close()
+			return nil, models.NewError(models.CodeInternal, "cannot open the audio", false, err)
+		}
+
+		// everything before the bytes of the file
+		var head bytes.Buffer
+		mw := multipart.NewWriter(&head)
+
+		for _, kv := range a.Fields {
+			if err == nil {
+				err = mw.WriteField(kv[0], kv[1])
+			}
+		}
+
+		h := make(textproto.MIMEHeader)
+		h.Set("Content-Disposition", fmt.Sprintf(`form-data; name="%s"; filename="%s"`, a.FileField, filepath.Base(a.FileName)))
+		h.Set("Content-Type", a.FileMIME)
+
+		if err == nil {
+			_, err = mw.CreatePart(h)
+		}
+
+		if err != nil {
+			f.Close()
 			return nil, models.NewError(models.CodeInternal, "cannot build the request", false, err)
 		}
 
+		// what multipart.Writer.Close writes
+		tail := "\r\n--" + mw.Boundary() + "--\r\n"
+		length := int64(head.Len()) + st.Size() + int64(len(tail))
+
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, body{io.MultiReader(&head, f, strings.NewReader(tail)), f})
+		if err != nil {
+			f.Close()
+			return nil, models.NewError(models.CodeInternal, "cannot build the request", false, err)
+		}
+
+		req.ContentLength = length
 		req.Header.Set("Content-Type", mw.FormDataContentType())
 		req.Header.Set("Accept", "application/json")
 		for k, v := range headers {
