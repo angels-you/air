@@ -11,10 +11,11 @@ type Music struct {
 	Key           *string  `json:"key"`   // C, C#, ... B
 	Scale         *string  `json:"scale"` // major, minor
 	Camelot       *string  `json:"camelot"`
-	TimeSignature *string  `json:"time_signature"`
-
-	Beats     []float64 `json:"beats"`     // seconds
-	Downbeats []float64 `json:"downbeats"` // seconds
+	// the beat grid of the structure analyzer (allinone); not in the tone
+	// part of a report: the struct part has it
+	TimeSignature *string   `json:"time_signature,omitempty"`
+	Beats         []float64 `json:"beats,omitempty"`     // seconds
+	Downbeats     []float64 `json:"downbeats,omitempty"` // seconds
 
 	Features Features       `json:"features"`
 	Spectral Spectral       `json:"spectral"`

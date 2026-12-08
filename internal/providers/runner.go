@@ -83,6 +83,9 @@ func (a *Runner) Run(ctx context.Context, req *Request, plan *Plan, budget *pric
 	// the summary budget is reserved first: it is the report
 	held := a.holdSummary(req, plan, budget, results)
 
+	// the refusals are results too: the parts made of them are known now
+	req.changed()
+
 	stages := map[Stage][]*Planned{}
 	total := 0
 	for _, p := range plan.Run {
@@ -196,6 +199,7 @@ func (a *Runner) stage(ctx context.Context, req *Request, stage Stage, list []*P
 
 			r := a.one(ctx, req, p, slots, budget, held[name])
 			req.Results.Put(r)
+			req.changed()
 			c.add(stage, r)
 		}()
 	}

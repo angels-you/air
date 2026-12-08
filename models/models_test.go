@@ -68,85 +68,6 @@ func TestJobOptionsOmitted(t *testing.T) {
 	}
 }
 
-func bigResult() *Result {
-	return &Result{
-		SchemaVersion: SchemaVersion, JobID: "j1", ID: 7, UID: 9, Status: StatusComplete, Profile: "standard",
-		Created: 1, Started: 2, Finished: 3, ElapsedMS: 1000,
-		Technical:  &Technical{},
-		Summary:    &Summary{},
-		Music:      &Music{Beats: []float64{0.5, 1}, Downbeats: []float64{0.5}},
-		Lyrics:     &Lyrics{Segments: []LyricsSegment{{Text: "la", Words: []LyricsWord{{Word: "la"}}}}},
-		Embeddings: []Embedding{{Type: EmbeddingAudio, Vector: []float32{1, 2}}},
-		Providers: map[string]*ProviderState{
-			"a": {Status: StatusComplete},
-			"b": nil,
-		},
-		Debug: &Debug{Providers: map[string]*ProviderResult{
-			"a": {Provider: "a", Raw: json.RawMessage(`{"x":1}`)},
-		}},
-		Report:   &ReportInfo{Model: "m"},
-		Cost:     CostReport{Currency: "USD", Total: 0.01},
-		Usage:    Usage{InputTokens: 10},
-		Warnings: []string{"w"},
-		Errors:   []*ProviderError{NewError(CodeTimeout, "t", true, nil)},
-		Meta:     json.RawMessage(`{"k":1}`),
-	}
-}
-
-func TestShrink(t *testing.T) {
-	r := bigResult()
-	if !r.Shrink() {
-		t.Fatal("Shrink dropped nothing")
-	}
-
-	if r.Debug != nil {
-		t.Error("debug kept")
-	}
-	if len(r.Providers) != 2 {
-		t.Error("the providers block must stay")
-	}
-	if len(r.Music.Beats) != 0 || len(r.Music.Downbeats) != 0 || r.Music.Beats == nil {
-		t.Errorf("beats: %v %v", r.Music.Beats, r.Music.Downbeats)
-	}
-	if r.Lyrics.Segments[0].Words != nil || r.Lyrics.Segments[0].Text != "la" {
-		t.Error("words not dropped or text lost")
-	}
-	if len(r.Embeddings) != 1 || len(r.Embeddings[0].Vector) != 2 {
-		t.Error("embeddings must stay whole")
-	}
-	if len(r.Warnings) != 2 {
-		t.Errorf("warning: %v", r.Warnings)
-	}
-
-	if r.Shrink() {
-		t.Error("second Shrink dropped something")
-	}
-	if len(r.Warnings) != 2 {
-		t.Error("second Shrink added a warning")
-	}
-}
-
-func TestStub(t *testing.T) {
-	r := bigResult()
-	ref := &ObjectRef{Bucket: "b", Name: "n", Size: 10, SHA256: "h"}
-
-	s := r.Stub(ref)
-	if s.JobID != "j1" || s.ID != 7 || s.UID != 9 || s.Status != StatusComplete || s.Object != ref || s.Cost.Total != 0.01 || s.Usage.InputTokens != 10 || s.Report == nil || len(s.Errors) != 1 {
-		t.Errorf("stub head: %+v", s)
-	}
-	if s.Technical != nil || s.Summary != nil || s.Music != nil || s.Embeddings != nil || s.Providers != nil {
-		t.Error("stub carries blocks")
-	}
-	if len(s.Warnings) != 2 || len(r.Warnings) != 1 {
-		t.Errorf("stub warnings must be a copy: %v / %v", s.Warnings, r.Warnings)
-	}
-
-	data, _ := json.Marshal(s)
-	if !strings.Contains(string(data), `"object":{"bucket":"b"`) {
-		t.Errorf("stub json: %s", data)
-	}
-}
-
 func TestErrors(t *testing.T) {
 	e := NewError(CodeTimeout, "slow", true, errSentinel)
 	if !strings.Contains(e.Error(), "timeout: slow") || e.Unwrap() != errSentinel {
@@ -182,20 +103,6 @@ func TestJobWithoutOptionsKey(t *testing.T) {
 	}
 	if !j.Options.Fingerprint || !j.Options.Technical {
 		t.Errorf("defaults: %+v", j.Options)
-	}
-}
-
-// TestShrinkDebugFirst: the debug block alone is enough to drop, the
-// frame level arrays stay.
-func TestShrinkDebugFirst(t *testing.T) {
-	r := &Result{Debug: &Debug{}, Music: &Music{Beats: []float64{1}}}
-	if !r.Shrink() || r.Debug != nil || len(r.Music.Beats) != 0 {
-		t.Fatalf("debug %v beats %v", r.Debug, r.Music.Beats)
-	}
-
-	r = &Result{Debug: &Debug{}}
-	if !r.Shrink() || r.Debug != nil {
-		t.Fatal("a report with only debug must shrink")
 	}
 }
 

@@ -4,13 +4,16 @@ import (
 	"errors"
 	"strings"
 	"time"
+
+	"github.com/angels-you/air/models"
 )
 
 // NATS is the JetStream side: jobs on In (stream Stream, durable pull
-// consumer Consumer shared by every instance), results on Out (stream
-// StreamOut, job_id as the message id), progress on Progress (core NATS,
-// optional), job state in the KV bucket KVBucket, large reports in the
-// object store ObjectBucket.
+// consumer Consumer shared by every instance), the parts of a report on
+// the Result* subjects as they are ready, ResultComplete at the end
+// (stream StreamOut, job_id and the part as the message id), progress on
+// Progress (core NATS, optional), job state in the KV bucket KVBucket,
+// stored reports and large parts in the object store ObjectBucket.
 type NATS struct {
 	URL      string `env:"URL"`
 	Token    string `env:"TOKEN"`
@@ -19,8 +22,20 @@ type NATS struct {
 	Creds    string `env:"CREDS"`
 
 	In       string `env:"IN"`
-	Out      string `env:"OUT"`
 	Progress string `env:"PROGRESS"`
+
+	// the parts of a report, each on its subject as soon as it is ready
+	ResultBase        string `env:"RESULT_BASE"`        // the file: format, loudness, quality
+	ResultFingerprint string `env:"RESULT_FINGERPRINT"` // fingerprints, recognition, catalogs
+	ResultTone        string `env:"RESULT_TONE"`        // bpm, key, features, spectrum
+	ResultStruct      string `env:"RESULT_STRUCT"`      // sections of the track
+	ResultLyrics      string `env:"RESULT_LYRICS"`      // the language and the words
+	ResultGenres      string `env:"RESULT_GENRES"`      // genres
+	ResultMood        string `env:"RESULT_MOOD"`        // moods, emotions, activities
+	ResultSum         string `env:"RESULT_SUM"`         // descriptions of the summary
+	ResultSimilar     string `env:"RESULT_SIMILAR"`     // similar artists and tracks
+	ResultVectors     string `env:"RESULT_VECTORS"`     // embeddings
+	ResultComplete    string `env:"RESULT_COMPLETE"`    // the end of the job
 
 	Stream    string `env:"STREAM"`     // jobs
 	StreamOut string `env:"STREAM_OUT"` // results
@@ -49,8 +64,10 @@ type NATS struct {
 // defaults of the specification.
 func (a *NATS) defaults() {
 	a.URL = "nats://nats:4222"
-	a.In = "music.report.in"
-	a.Out = "music.report.out"
+	a.In = "ai.air.in"
+	for _, part := range append(append([]models.Part{}, models.Parts...), models.PartComplete) {
+		*a.subject(part) = "ai.air.result." + string(part)
+	}
 	// Progress has no default: the events are sent only to a subject set in NATS_PROGRESS
 	a.Stream = "REPORTER"
 	a.StreamOut = "REPORTER_OUT"
@@ -71,25 +88,86 @@ func (a *NATS) defaults() {
 	a.ResultTTL = 7 * 24 * time.Hour
 }
 
+// subject is the field of a part.
+func (a *NATS) subject(part models.Part) *string {
+	switch part {
+	case models.PartBase:
+		return &a.ResultBase
+	case models.PartFingerprint:
+		return &a.ResultFingerprint
+	case models.PartTone:
+		return &a.ResultTone
+	case models.PartStruct:
+		return &a.ResultStruct
+	case models.PartLyrics:
+		return &a.ResultLyrics
+	case models.PartGenres:
+		return &a.ResultGenres
+	case models.PartMood:
+		return &a.ResultMood
+	case models.PartSum:
+		return &a.ResultSum
+	case models.PartSimilar:
+		return &a.ResultSimilar
+	case models.PartVectors:
+		return &a.ResultVectors
+	case models.PartComplete:
+		return &a.ResultComplete
+	}
+
+	return new(string)
+}
+
+// Subject of a part (NATS_RESULT_<PART>); empty for an unknown part.
+func (a *NATS) Subject(part models.Part) string {
+	return *a.subject(part)
+}
+
+// Results are the subjects of every part, PartComplete last.
+func (a *NATS) Results() []string {
+	out := make([]string, 0, len(models.Parts)+1)
+	for _, part := range models.Parts {
+		out = append(out, a.Subject(part))
+	}
+
+	return append(out, a.Subject(models.PartComplete))
+}
+
 // validate checks the nats keys.
 func (a *NATS) validate() (errs []error) {
 	if a.URL == "" {
 		errs = append(errs, errors.New("config: NATS_URL is required"))
 	}
 
-	subjects := []string{a.In, a.Out, a.Progress}
+	results := a.Results()
+
+	subjects := append([]string{a.In, a.Progress}, results...)
 	for _, s := range subjects {
 		if strings.ContainsAny(s, "*> \t") {
-			errs = append(errs, errors.New("config: NATS_IN, NATS_OUT and NATS_PROGRESS must be plain subjects"))
+			errs = append(errs, errors.New("config: NATS_IN, NATS_PROGRESS and NATS_RESULT_* must be plain subjects"))
 			break
 		}
 	}
 
 	switch {
-	case a.In == "" || a.Out == "":
-		errs = append(errs, errors.New("config: NATS_IN and NATS_OUT are required"))
-	case a.In == a.Out || a.In == a.Progress || (a.Out == a.Progress && a.Out != ""):
-		errs = append(errs, errors.New("config: NATS_IN, NATS_OUT and NATS_PROGRESS must differ"))
+	case a.In == "":
+		errs = append(errs, errors.New("config: NATS_IN is required"))
+	case a.In == a.Progress:
+		errs = append(errs, errors.New("config: NATS_IN and NATS_PROGRESS must differ"))
+	}
+
+	// every part on its own subject: a reader tells them apart by it
+	seen := map[string]bool{a.In: true, a.Progress: true}
+	for _, s := range results {
+		if s == "" {
+			errs = append(errs, errors.New("config: every NATS_RESULT_* subject is required"))
+			break
+		}
+		if seen[s] {
+			errs = append(errs, errors.New("config: NATS_RESULT_* subjects must differ from each other and from NATS_IN and NATS_PROGRESS: "+s))
+			break
+		}
+		seen[s] = true
 	}
 
 	switch {

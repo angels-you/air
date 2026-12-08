@@ -122,7 +122,19 @@ type Request struct {
 	// IdempotencyKey of the provider call, stable across deliveries
 	IdempotencyKey string
 
+	// Changed is called after every result put in Results (a provider
+	// ended or was refused), from the goroutine of that provider: it must
+	// not block. The parts of the report are published from it.
+	Changed func()
+
 	Log *slog.Logger
+}
+
+// changed tells that Results has one more result.
+func (a *Request) changed() {
+	if a.Changed != nil {
+		a.Changed()
+	}
 }
 
 // Duration of the track in seconds.

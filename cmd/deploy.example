@@ -21,9 +21,12 @@ MODELS_VERSION=latest
 NATS=nats://10.0.0.1:4222
 NATS_TOKEN=
 # own subjects: two air with the same ones share one queue
-JOBS=music.report.in
-DONE=music.report.out
-PROGRESS=music.report.progress
+JOBS=ai.air.in
+PROGRESS=ai.air.progress
+# the report comes in parts, each on its subject as soon as it is ready:
+# $RESULT.base .fingerprint .tone .struct .lyrics .genres .mood .sum .similar
+# .vectors, and $RESULT.complete at the end of the job (the only final message)
+RESULT=ai.air.result
 
 # --- the report ------------------------------------------------------------------
 # technical, local, basic, standard, advanced, full (every provider that is on)
@@ -35,7 +38,7 @@ PORT=
 PASS=
 
 # --- the keys: every external provider -------------------------------------------
-# OpenAI: the summary of the report and the text embeddings (key + summary model)
+# OpenAI: the summary of the report (key + summary model)
 OPENAI_KEY=
 OPENAI_MODEL=
 # OpenAI on the audio itself and the lyrics: a model switches each on (gpt-transcribe)
@@ -180,7 +183,17 @@ docker run -d --restart=always \
     -e NATS_URL='$NATS' \
     -e NATS_TOKEN='$NATS_TOKEN' \
     -e NATS_IN=$JOBS \
-    -e NATS_OUT=$DONE \
+    -e NATS_RESULT_BASE=$RESULT.base \
+    -e NATS_RESULT_FINGERPRINT=$RESULT.fingerprint \
+    -e NATS_RESULT_TONE=$RESULT.tone \
+    -e NATS_RESULT_STRUCT=$RESULT.struct \
+    -e NATS_RESULT_LYRICS=$RESULT.lyrics \
+    -e NATS_RESULT_GENRES=$RESULT.genres \
+    -e NATS_RESULT_MOOD=$RESULT.mood \
+    -e NATS_RESULT_SUM=$RESULT.sum \
+    -e NATS_RESULT_SIMILAR=$RESULT.similar \
+    -e NATS_RESULT_VECTORS=$RESULT.vectors \
+    -e NATS_RESULT_COMPLETE=$RESULT.complete \
     -e NATS_PROGRESS=$PROGRESS \
     -e REPORT_DEFAULT_PROFILE=$PROFILE \
     -e REPORT_STRICT_BUDGET=$STRICT_BUDGET \
@@ -189,7 +202,6 @@ docker run -d --restart=always \
     -e OPENAI_ENABLED=$(on "$OPENAI_KEY") \
     -e OPENAI_API_KEY='$OPENAI_KEY' \
     -e OPENAI_SUMMARY_MODEL='$OPENAI_MODEL' \
-    -e OPENAI_EMBEDDINGS_ENABLED=$(on "$OPENAI_KEY") \
     -e OPENAI_AUDIO_ENABLED=$(on "$OPENAI_AUDIO_MODEL") \
     -e OPENAI_AUDIO_MODEL='$OPENAI_AUDIO_MODEL' \
     -e OPENAI_TRANSCRIBE_ENABLED=$(on "$OPENAI_TRANSCRIBE_MODEL") \

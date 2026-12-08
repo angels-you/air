@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/angels-you/air/models"
 )
 
 // clean starts a test with the variables of the test only.
@@ -33,7 +35,7 @@ func TestLoadDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if c.NATS.In != "music.report.in" || c.NATS.AckWait != 120*time.Second || c.NATS.KVBucket != "reporter_jobs" {
+	if c.NATS.In != "ai.air.in" || c.NATS.ResultGenres != "ai.air.result.genres" || c.NATS.Subject(models.PartComplete) != "ai.air.result.complete" || c.NATS.AckWait != 120*time.Second || c.NATS.KVBucket != "reporter_jobs" {
 		t.Fatalf("nats defaults: %+v", c.NATS)
 	}
 	if c.OpenAI.EmbeddingsModel != "text-embedding-3-small" || c.OpenAI.EmbeddingsDimensions != 1536 {

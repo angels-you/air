@@ -14,7 +14,13 @@
       "maxLength": 256
     },
     "id": {
-      "type": "integer"
+      "description": "the track id of the caller, an integer or a string: echoed in every result of the job",
+      "type": [
+        "integer",
+        "string",
+        "null"
+      ],
+      "maxLength": 256
     },
     "uid": {
       "type": "integer"
@@ -70,14 +76,22 @@
           ]
         },
         "providers": {
-          "type": "array",
+          "description": "null is an empty list: a Go client writes a nil list so",
+          "type": [
+            "array",
+            "null"
+          ],
           "items": {
             "type": "string"
           },
           "maxItems": 64
         },
         "exclude": {
-          "type": "array",
+          "description": "null is an empty list: a Go client writes a nil list so",
+          "type": [
+            "array",
+            "null"
+          ],
           "items": {
             "type": "string"
           },

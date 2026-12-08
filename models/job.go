@@ -12,7 +12,7 @@ import (
 // Job is one analysis request (NATS_IN).
 type Job struct {
 	JobID      string  `json:"job_id"`
-	ID         int64   `json:"id"`
+	ID         any     `json:"id"` // the track id of the caller, an integer or a string: echoed in every result
 	UID        int64   `json:"uid"`
 	URL        string  `json:"url"` // presigned: never logged, never sent to a provider
 	Ext        string  `json:"ext"`
@@ -45,6 +45,8 @@ func (a *Job) UnmarshalJSON(data []byte) error {
 	}
 
 	*a = Job(v)
+	a.ID = IDOf(data)
+
 	return nil
 }
 

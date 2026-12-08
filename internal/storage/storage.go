@@ -279,6 +279,20 @@ func (a *Store) SaveReport(ctx context.Context, jobID string, data []byte) (*mod
 	return &models.ObjectRef{Bucket: a.bucket, Name: name, Size: int64(len(data)), SHA256: hex.EncodeToString(h[:])}, nil
 }
 
+// SavePart keeps one part of a report too large for a message, under the
+// key of the part; the reference names it.
+func (a *Store) SavePart(ctx context.Context, jobID, key string, data []byte) (*models.ObjectRef, error) {
+	name := "result/" + Key(jobID) + "." + key + ".json"
+
+	_, err := a.obj.PutBytes(ctx, name, data)
+	if err != nil {
+		return nil, fmt.Errorf("storage: part %s: %w", key, err)
+	}
+
+	h := sha256.Sum256(data)
+	return &models.ObjectRef{Bucket: a.bucket, Name: name, Size: int64(len(data)), SHA256: hex.EncodeToString(h[:])}, nil
+}
+
 // LoadReport is the stored final report JSON or ErrNotFound.
 func (a *Store) LoadReport(ctx context.Context, jobID string) ([]byte, error) {
 	data, err := a.obj.GetBytes(ctx, resultName(jobID))

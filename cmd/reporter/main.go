@@ -382,7 +382,7 @@ func (a *app) start(ctx context.Context) error {
 
 	a.log.Info("air: started",
 		"version", cfg.AppVersion, "env", cfg.AppEnv, "worker_id", cfg.WorkerID,
-		"nats_in", cfg.NATS.In, "nats_out", cfg.NATS.Out, "consumer", cfg.NATS.Consumer,
+		"nats_in", cfg.NATS.In, "nats_complete", cfg.NATS.ResultComplete, "consumer", cfg.NATS.Consumer,
 		"workers", cfg.Workers, "profile", cfg.DefaultProfile, "max_cost", cfg.MaxCost,
 		"providers", strings.Join(a.registry.Enabled(), ","), "health_port", cfg.HealthPort, "page_port", cfg.Port)
 

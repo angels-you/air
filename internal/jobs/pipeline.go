@@ -73,7 +73,7 @@ func (a *Pipeline) Process(ctx context.Context, d *airnats.Delivery) *models.Res
 		return original, info, err
 	}
 
-	return a.run(ctx, d.Job, d.Raw, d.Attempt, d.Progress, fetch, false)
+	return a.run(ctx, d.Job, d.Raw, d.Attempt, d.Progress, d.Part, fetch, false)
 }
 
 // ProcessFile runs a job on a file already on disk (the check page):
@@ -85,15 +85,17 @@ func (a *Pipeline) ProcessFile(ctx context.Context, j *models.Job, path string, 
 		return path, info, nil
 	}
 
-	return a.run(ctx, j, nil, 1, progress, fetch, true)
+	return a.run(ctx, j, nil, 1, progress, nil, fetch, true)
 }
 
 // fetcher puts the source of a job in the job folder: its path and info.
 type fetcher func(ctx context.Context, dir string) (string, downloader.Info, error)
 
 // run is one job from the checks to the report; local: a file on disk,
-// no url.
-func (a *Pipeline) run(ctx context.Context, j *models.Job, raw []byte, attempt int, progress func(models.Progress), fetch fetcher, local bool) (res *models.Result) {
+// no url. part, when set, gets every part of the report as soon as the
+// providers it is made of have ended; the parts not sent then are in the
+// report.
+func (a *Pipeline) run(ctx context.Context, j *models.Job, raw []byte, attempt int, progress func(models.Progress), part func(*models.Message), fetch fetcher, local bool) (res *models.Result) {
 	started := time.Now()
 
 	res = newResult(j, started)
@@ -193,7 +195,29 @@ func (a *Pipeline) run(ctx context.Context, j *models.Job, raw []byte, attempt i
 	}
 
 	budget := &pricing.Budget{Limit: a.budget(j)}
+
+	// the parts of the report go out as their providers end
+	var parts *feed
+	if part != nil {
+		parts = newFeed(
+			func() map[string]bool {
+				_, final := partStates(j.Options, plan, req.Results)
+				return final
+			},
+			func() *models.Result {
+				snap := newResult(j, started)
+				snap.Profile = plan.Profile
+				a.assemble(snap, j, req, plan, req.Results, budget)
+				finish(snap, started)
+				return snap
+			},
+			part, log,
+		)
+		req.Changed = parts.signal
+	}
+
 	results := a.Runner.Run(ctx, req, plan, budget, deadlines(ctx, started), pr.runner())
+	parts.stop()
 
 	pr.send("publishing", 97, nil)
 	a.assemble(res, j, req, plan, results, budget)
@@ -247,6 +271,10 @@ func rules(j *models.Job, url bool) error {
 
 	if j.Size < 0 {
 		problems = append(problems, "size must not be negative")
+	}
+
+	if !models.ValidID(j.ID) {
+		problems = append(problems, "id must be an integer or a string of at most 256 bytes")
 	}
 
 	o := j.Options
@@ -508,6 +536,7 @@ func (a *Pipeline) assemble(res *models.Result, j *models.Job, req *providers.Re
 	}
 
 	res.Status = status(plan, results)
+	res.Parts, _ = partStates(o, plan, results)
 
 	if o.Debug {
 		res.Debug = &models.Debug{

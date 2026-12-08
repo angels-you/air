@@ -8,11 +8,14 @@ import (
 // SchemaVersion of the report.
 const SchemaVersion = 2
 
-// Result is the report of one job (NATS_OUT), made of independent blocks.
+// Result is the report of one job, made of independent blocks. It is not
+// published as a whole: the job is answered by its parts (Messages,
+// Complete; parts.go), each a cut of this report. The check page shows it
+// and the service stores it to publish the parts again.
 type Result struct {
 	SchemaVersion int    `json:"schema_version"`
 	JobID         string `json:"job_id"`
-	ID            int64  `json:"id"`
+	ID            any    `json:"id"` // the track id of the job: an integer or a string
 	UID           int64  `json:"uid"`
 	Status        Status `json:"status"` // complete, partial, failed, cancelled
 	Profile       string `json:"profile"`
@@ -38,6 +41,10 @@ type Result struct {
 	Providers  map[string]*ProviderState `json:"providers"`
 	Report     *ReportInfo               `json:"report,omitempty"`
 
+	// Parts are the messages the report was published in (NATS_RESULT_*),
+	// by key: the part, vectors.audio and vectors.text
+	Parts map[string]*PartState `json:"parts,omitempty"`
+
 	Cost  CostReport `json:"cost"`
 	Usage Usage      `json:"usage"`
 
@@ -46,10 +53,6 @@ type Result struct {
 
 	Meta json.RawMessage `json:"meta,omitempty"`
 
-	// Object is set instead of the blocks when the report is too big for
-	// a NATS message: the full report is in the NATS Object Store
-	Object *ObjectRef `json:"object,omitempty"`
-
 	// Debug is the diagnostics, present only when options.debug is set
 	Debug *Debug `json:"debug,omitempty"`
 
@@ -57,51 +60,25 @@ type Result struct {
 	// before any paid analysis); never published
 	Retryable bool `json:"-"`
 
-	// Large: the embeddings exceed EMBEDDINGS_MAX_INLINE_BYTES; the report
-	// goes through the object store whatever its size; never published
+	// Large: the embeddings exceed EMBEDDINGS_MAX_INLINE_BYTES; the vectors
+	// part goes through the object store whatever its size; never published
 	Large bool `json:"-"`
 }
 
-// Shrink drops the optional heavy parts (spec 29): the debug block, then
-// frame level arrays (beats, downbeats, lyric words). Embeddings and
-// required blocks stay whole. It reports whether anything was dropped.
-func (a *Result) Shrink() bool {
-	dropped := false
+// UnmarshalJSON keeps the track id exact (ParseID).
+func (a *Result) UnmarshalJSON(data []byte) error {
+	type plain Result
 
-	if a.Debug != nil {
-		a.Debug, dropped = nil, true
+	var v plain
+	err := json.Unmarshal(data, &v)
+	if err != nil {
+		return err
 	}
 
-	if a.Music != nil && (len(a.Music.Beats) > 0 || len(a.Music.Downbeats) > 0) {
-		a.Music.Beats, a.Music.Downbeats, dropped = []float64{}, []float64{}, true
-	}
+	*a = Result(v)
+	a.ID = IDOf(data)
 
-	if a.Lyrics != nil {
-		for i := range a.Lyrics.Segments {
-			if len(a.Lyrics.Segments[i].Words) > 0 {
-				a.Lyrics.Segments[i].Words, dropped = nil, true
-			}
-		}
-	}
-
-	if dropped {
-		a.Warnings = append(a.Warnings, "the debug block and frame level arrays were dropped to fit the NATS payload limit")
-	}
-
-	return dropped
-}
-
-// Stub is the head of the report with a reference to the full report in
-// the object store: ids, status, timing, cost, usage, warnings, errors.
-func (a *Result) Stub(ref *ObjectRef) *Result {
-	return &Result{
-		SchemaVersion: a.SchemaVersion, JobID: a.JobID, ID: a.ID, UID: a.UID,
-		Status: a.Status, Profile: a.Profile,
-		Created: a.Created, Started: a.Started, Finished: a.Finished, ElapsedMS: a.ElapsedMS,
-		Report: a.Report, Cost: a.Cost, Usage: a.Usage,
-		Warnings: append(append([]string{}, a.Warnings...), "the report is larger than the NATS payload limit: read it from the object store"),
-		Errors:   a.Errors, Meta: a.Meta, Object: ref,
-	}
+	return nil
 }
 
 // FirstError is the main error of a failed report: the first job level
@@ -178,7 +155,7 @@ type ReportInfo struct {
 	AppVersion    string `json:"app_version"`
 }
 
-// ObjectRef points at a report stored in the NATS Object Store.
+// ObjectRef points at a part of a report stored in the NATS Object Store.
 type ObjectRef struct {
 	Bucket string `json:"bucket"`
 	Name   string `json:"name"`
@@ -189,11 +166,27 @@ type ObjectRef struct {
 // Progress is one optional progress event (NATS_PROGRESS).
 type Progress struct {
 	JobID             string `json:"job_id"`
-	ID                int64  `json:"id"`
+	ID                any    `json:"id"` // the track id of the job
 	Stage             string `json:"stage"`
 	Progress          int    `json:"progress"` // 0..100, monotonic
 	ProvidersTotal    int    `json:"providers_total"`
 	ProvidersComplete int    `json:"providers_complete"`
 	ProvidersFailed   int    `json:"providers_failed"`
 	Updated           int64  `json:"updated"` // unix seconds
+}
+
+// UnmarshalJSON keeps the track id exact (ParseID).
+func (a *Progress) UnmarshalJSON(data []byte) error {
+	type plain Progress
+
+	var v plain
+	err := json.Unmarshal(data, &v)
+	if err != nil {
+		return err
+	}
+
+	*a = Progress(v)
+	a.ID = IDOf(data)
+
+	return nil
 }

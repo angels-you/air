@@ -14,7 +14,7 @@ AIR has no database and no job HTTP API. Its only state is in NATS: KV for job l
 
 **A provider you enable runs.** `<NAME>_ENABLED=true` with its keys is all it takes: AIR has no approval list and does not check the terms of a provider. Enabled external APIs receive audio or data, so read their terms on commercial use, training and unreleased music before you turn one on. [PROVIDERS.md](PROVIDERS.md) and [LICENSES.md](LICENSES.md) list what is known.
 
-**Shipped defaults.** ffmpeg, chromaprint, librosa, the OpenAI summary and the OpenAI embeddings are on; everything else is off. Every price in `config/pricing.json` is `null`, and with `REPORT_STRICT_BUDGET=true` (the default) a paid provider without a price is skipped. So out of the box AIR produces technical reports. See [First music report](#first-music-report).
+**Shipped defaults.** ffmpeg, chromaprint, librosa and the OpenAI summary are on; everything else is off, the OpenAI text embeddings too. Every price in `config/pricing.json` is `null`, and with `REPORT_STRICT_BUDGET=true` (the default) a paid provider without a price is skipped. So out of the box AIR produces technical reports. See [First music report](#first-music-report).
 
 - Source: [github.com/angels-you/air](https://github.com/angels-you/air)
 - Images: `angelsyou/air`, and one image per local model, `angelsyou/air-<name>`
@@ -29,6 +29,7 @@ AIR has no database and no job HTTP API. Its only state is in NATS: KV for job l
 - [Configuration](#configuration)
 - [Environments](#environments)
 - [Job](#job)
+- [Results in parts](#results-in-parts)
 - [Report](#report)
 - [Profiles](#profiles)
 - [Budget](#budget)
@@ -45,7 +46,7 @@ AIR has no database and no job HTTP API. Its only state is in NATS: KV for job l
 ## How it works
 
 ```
-Music Angels API ──► NATS music.report.in ──► AIR: validate ─ download ─ sha256 ─ ffprobe
+Music Angels API ──► NATS ai.air.in ──► AIR: validate ─ download ─ sha256 ─ ffprobe
                                                  │
                              plan: profile + options + config + budget
                                                  │
@@ -60,10 +61,10 @@ Music Angels API ──► NATS music.report.in ──► AIR: validate ─ down
                                                  │
                      OpenAI Summary (Responses API, strict JSON Schema)
                                                  │
-                     OpenAI text embeddings (description, mood, search, lyrics)
-                                                 │
-Music Angels API ◄── NATS music.report.out ◄── one report (message id = job_id; large ones via Object Store)
+Music Angels API ◄── NATS ai.air.result.<part> ◄── the parts, each as soon as it is ready; complete is the last
 ```
+
+There is no message with the whole report. Each part is published on its own subject (`ai.air.result.base`, `ai.air.result.tone`, … ) as soon as the providers it is made of have ended, and `ai.air.result.complete` ends the job. See [Results in parts](#results-in-parts).
 
 Not every provider in the diagram is ready. [PROVIDERS.md](PROVIDERS.md) lists the state of each one (`ready`, `unverified`, `unavailable`) and what decides whether it runs for a job.
 
@@ -97,7 +98,7 @@ To check a file by hand without a URL, set `PORT=11000` and `PASS=<password>` in
 A music report needs the OpenAI summary. Three steps turn it on:
 
 1. Set `OPENAI_API_KEY` and `OPENAI_SUMMARY_MODEL` in `cmd/.env`. The model has no default.
-2. Fill the prices of `openai_summary` (and `openai_embeddings` for the text embeddings) in `config/pricing.json` from the official price page, or set `REPORT_STRICT_BUDGET=false`. In strict mode, the default, a provider without a price is skipped.
+2. Fill the price of `openai_summary` in `config/pricing.json` from the official price page, or set `REPORT_STRICT_BUDGET=false`. In strict mode, the default, a provider without a price is skipped.
 3. Restart `cmd/run.sh` and send a job with the `basic` profile: `cmd/job.sh https://<your host>/song.flac 1 basic`.
 
 `cmd/run.sh` mounts the `config/` folder of the repository, so edits apply on the next start without a rebuild. Every other provider is enabled the same way: `<NAME>_ENABLED=true`, its keys and, for paid ones in strict mode, a price.
@@ -224,7 +225,7 @@ docker compose --profile weights run --rm muq-weights        # once: the MuQ wei
 - To use your prices and profiles, uncomment the `./config:/etc/reporter/config:ro` volume of `air` in [docker-compose.yml](docker-compose.yml).
 - The image tags come from `AIR_VERSION` and `AIR_SERVICES_VERSION`, both `latest` by default. Set `AIR_VERSION=<version>` and `AIR_SERVICES_VERSION=<version>` to pin a release, or let compose build the model images from `services/<name>`.
 
-To send a job by hand, publish the JSON to `music.report.in` on that NATS and read the newest message of the stream `REPORTER_OUT`, for example with the `nats` CLI: `nats pub music.report.in '<job json>'`, then `nats stream get REPORTER_OUT --last-for music.report.out`.
+To send a job by hand, publish the JSON to `ai.air.in` on that NATS and watch the parts arrive, for example with the `nats` CLI: `nats sub 'ai.air.result.>'`, then `nats pub ai.air.in '<job json>'`. The job has ended when the message on `ai.air.result.complete` comes. `cmd/job.sh` does the same and prints every part.
 
 ### Without Docker
 
@@ -277,7 +278,7 @@ The providers that run are the same in every environment: the enabled ones. Audi
 
 ## Job
 
-Published on `NATS_IN` (`music.report.in`):
+Published on `NATS_IN` (`ai.air.in`):
 
 ```json
 {
@@ -305,7 +306,7 @@ Published on `NATS_IN` (`music.report.in`):
 ```
 
 - `job_id` and `url` are required. The URL is `http` or `https` on any address, public or private: a job is trusted to come from the queue. AIR never logs it and never sends it to a provider.
-- `id` is your track id. It comes back in the report and in the progress events. `meta` is echoed back as is.
+- `id` is your track id: an integer or a string of at most 256 bytes. AIR never reads it; it comes back exactly as sent in every part of the report and in the progress events, so the sender does not have to remember the job. `meta` is echoed back as is in the `complete` part.
 - Omitted option flags are `true`. A job can ask for less than the configuration allows, never more. `options.providers` cannot enable a provider that the configuration has off, and `options.exclude` removes providers from this job.
 - `options.max_cost` can lower `REPORT_MAX_COST` but not raise it.
 - `technical` may carry Bee's measurements of the same file. AIR reuses them only when their `sha256` matches the downloaded file.
@@ -314,9 +315,57 @@ Published on `NATS_IN` (`music.report.in`):
 
 The full rules are in [schemas/job.json](schemas/job.json) and [models/job.go](models/job.go).
 
+## Results in parts
+
+A job is answered in parts, and only in parts: there is no message with the whole report. Each part is published on its own subject as soon as the providers it is made of have ended, in any status, so the technical analysis is not held back by the structure or the summary. Subscribe to the parts you need, or to all of them with `ai.air.result.>`.
+
+| Subject (default) | Key | Content | Ready when |
+|---|---|---|---|
+| `ai.air.result.base` | `NATS_RESULT_BASE` | `technical`: format, loudness, quality | ffmpeg ended |
+| `ai.air.result.fingerprint` | `NATS_RESULT_FINGERPRINT` | `fingerprints`, `recognition`, `metadata` | Chromaprint, the recognition and catalog providers ended |
+| `ai.air.result.tone` | `NATS_RESULT_TONE` | `music`: BPM, key, scale, Camelot, features, spectrum, rhythm, harmony, melody | the tempo and harmony providers ended: Essentia, librosa, the feature APIs |
+| `ai.air.result.struct` | `NATS_RESULT_STRUCT` | `structure`: the sections; `time_signature`, `beats`, `downbeats`: the beat grid of the structure model, when it gives one | the structure providers ended |
+| `ai.air.result.lyrics` | `NATS_RESULT_LYRICS` | `lyrics`: the language and the words; `stems`: the energy of the separated stems, when Demucs ran | the separation and transcription providers ended |
+| `ai.air.result.genres` | `NATS_RESULT_GENRES` | `genres` of the summary | the summary ended |
+| `ai.air.result.mood` | `NATS_RESULT_MOOD` | `mood`: moods, emotions, themes, activities, situations, seasons, time of day | the summary ended |
+| `ai.air.result.sum` | `NATS_RESULT_SUM` | `summary`: descriptions, instruments, vocals, production, tags; `lyrics`: what the summary said about the words; `report`: the prompt and model | the summary ended |
+| `ai.air.result.similar` | `NATS_RESULT_SIMILAR` | `artists`, `tracks` | the similarity providers and the summary ended |
+| `ai.air.result.vectors` | `NATS_RESULT_VECTORS` | `embeddings` of the audio, from every model that returns one (CLAP, MERT, MuQ, Essentia, MusiCNN, PANNs), in one message per job | the audio embedding models ended |
+| `ai.air.result.complete` | `NATS_RESULT_COMPLETE` | the end of the job, without its data: the status, `parts` (the state of every part), `providers`, `cost`, `usage`, `warnings`, `meta` | always last |
+
+Every part starts with the same head:
+
+```json
+{
+  "schema_version": 2,
+  "job_id": "01KREPORTER0001",
+  "id": 12345,
+  "uid": 1001,
+  "part": "tone",
+  "status": "complete",
+  "elapsed_ms": 4200,
+  "updated": 1796280005,
+  "providers": {"librosa": {"status": "complete", "model": "librosa", "elapsed_ms": 3900}},
+  "provenance": {"music.bpm": {"provider": "librosa", "method": "beat_tracking"}},
+  "music": {}
+}
+```
+
+- `id` is the track id of the job, in every part: a reader needs nothing else to know which track a part belongs to.
+- `status` of a part: `complete` when every provider of the part that ran answered, `partial` when some failed (the data is what the others gave), `failed` when none answered and one failed or the job failed (then `errors` holds the job errors), `skipped` when the part was not asked for or no provider of it ran (off, unavailable, over the budget). The summary parts are `failed` whenever a summary was asked for and there is none. A provider that did not run is not a failure, as in the status of the job.
+- **Every part of a job is published, whatever happened**: a reader never waits for a part that will not come. A job that fails before its analysis publishes every part as `failed`.
+- The parts of a job come in no fixed order, except that `complete` is the last. `elapsed_ms` is the time from the start of the job to the part.
+- The data of a part is the block of the [report](#report) with the same name, cut out of it: a part never holds a value the report does not. The only split is the lyrics: the `lyrics` part has the transcription and does not wait for the summary, and what the summary said about the words (`summary`, `topics`, `keywords`, `sentiment`, `explicit`, `translation`) is in the `sum` part.
+- `genres`, `mood` and `sum` are one answer of the summary model, so they are published at the same moment.
+- A part waits only for the providers that feed it. `tone` is the work of Essentia and librosa (then of the feature APIs) and never waits for the structure model or for Demucs: the tempo and the key are not taken from a structure model. Its beat grid and time signature are in `struct`, and the stems are in `lyrics`. When only a structure model ran, `music.bpm` is `null`.
+- `vectors` holds the audio embeddings only. Text embeddings (`OPENAI_EMBEDDINGS_ENABLED`, off by default) are vectors of the generated description, mood and search text and of the transcribed lyrics; they are not published in any part.
+- The message id is `<job_id>.<part>`: the stream drops a repeat within `NATS_DUPLICATE_WINDOW`. A part too large for a NATS message is stored in the Object Store and published as its head with `object` (`bucket`, `name`, `size`, `sha256`); the vectors always go this way when they exceed `EMBEDDINGS_MAX_INLINE_BYTES`.
+
+The shapes are in [schemas/part.json](schemas/part.json) and [models/parts.go](models/parts.go).
+
 ## Report
 
-Published on `NATS_OUT` (`music.report.out`) with `Nats-Msg-Id: <job_id>`:
+The report is how AIR holds the result of a job inside: the check page shows it, and every part message is a block cut out of it. It is not published over NATS.
 
 ```json
 {
@@ -349,12 +398,11 @@ Published on `NATS_OUT` (`music.report.out`) with `Nats-Msg-Id: <job_id>`:
   "warnings": [],
   "errors": [],
   "meta": {},
-  "object": {},
   "debug": {}
 }
 ```
 
-`schema_version` is 2. `summary` is `null` in a technical analysis. `meta` is the `meta` of the job, `object` is only in a stub of a large report, and `debug` only when the job has `options.debug`.
+`schema_version` is 2. `parts` (not shown) is the state of every part message by key: `{"status", "providers"}`. `summary` is `null` in a technical analysis. `meta` is the `meta` of the job, and `debug` is there only when the job has `options.debug`.
 
 The blocks are independent:
 
@@ -366,7 +414,7 @@ The blocks are independent:
 | `lyrics` | The most reliable transcription. Never completed by GPT. With Whisper in its default language mode: the language of the vocals only (`available: false`, no text). |
 | `structure` | Sections of the track (`start`, `end`, `label`, `confidence`, `provider`) from the first structure provider that answered: `songformer`, `allinone`, `cyanite`. `label` is a section type of `models/section`: `intro`, `verse`, `pre`, `chorus`, `bridge`, `instrumental`, `solo`, `break`, `outro`, `silence`, `unknown`. A chorus is an item with `label: "chorus"`. |
 | `similar_artists`, `similar_tracks` | Each entry has a `method` (`audio_similarity`, `embedding_similarity`, `metadata_similarity`, `catalog_recommendation`, `style_inference`) and its `provider`. GPT suggestions are `style_inference` with `score: null`. |
-| `embeddings` | Vectors per space (`audio`, `audio_segments`, `description`, `lyrics`, `mood`, `search`) with model, dimensions, normalization and hashes. They are validated and never sent to GPT. |
+| `embeddings` | Vectors per space with model, dimensions, normalization and hashes: `audio` and `audio_segments` from the audio models, and `description`, `lyrics`, `mood`, `search` only when the text embeddings are on. They are validated and never sent to GPT. The `vectors` part carries the audio spaces only. |
 | `fingerprints`, `recognition` | Chromaprint; AudD and ACRCloud matches |
 | `provenance` | The source of each value |
 | `providers` | One short entry per provider: `status`, `model`, `elapsed_ms`, `reused`, `warnings`, `error` (`code`, `message`, `retryable`) |
@@ -386,7 +434,6 @@ Unknown values are `null`, never `0`. The full shape is in [schemas/result.json]
 
 **What is not repeated.** Each fact lives once. Sections are only in `structure`, and the choruses are its items with label `chorus`. Per-provider details and the readings of providers against each other (BPM candidates, key readings, alternative transcriptions) are only in `debug`. A provider failure is only in `providers.<name>.error`; `errors` holds job-level errors. `recognition.matches` appears only when two or more providers answered.
 
-**Large reports.** When the JSON is larger than the NATS payload limit, AIR first drops the `debug` block, then the frame-level arrays (`music.beats`, `music.downbeats`, the words of the lyric lines). If it is still too large, AIR publishes a stub carrying `object: {bucket, name, size, sha256}` and stores the full report in the Object Store (`NATS_OBJECT_BUCKET`). The same happens when the embeddings are larger than `EMBEDDINGS_MAX_INLINE_BYTES`. Embeddings are never truncated.
 
 **Genres.** `summary.genres` names only genres of the reference [prompts/refgenres.txt](prompts/refgenres.txt). The model translates every genre and style the providers found into the keys of the reference; a label that is not in it cannot be returned, because the keys are an enum of the response schema.
 
@@ -406,7 +453,7 @@ Unknown values are `null`, never `0`. The full shape is in [schemas/result.json]
 - `report.schema_sha256` changes with the reference. Without the file, genres are free normalized tags and `ids` is absent.
 - Provider tags in `debug.providers` keep the labels of their own models.
 
-**Progress.** Optional events on core NATS, on the subject of `NATS_PROGRESS`: `{job_id, id, stage, progress, providers_total, providers_complete, providers_failed, updated}`. The key has no default in the code, so nothing is sent until it is set; `cmd/.env.example` sets it to `music.report.progress`. `PROGRESS_ENABLED=false` turns the events off. The value is approximate and never goes down.
+**Progress.** Optional events on core NATS, on the subject of `NATS_PROGRESS`: `{job_id, id, stage, progress, providers_total, providers_complete, providers_failed, updated}`. The key has no default in the code, so nothing is sent until it is set; `cmd/.env.example` sets it to `ai.air.progress`. `PROGRESS_ENABLED=false` turns the events off. The value is approximate and never goes down.
 
 ## Profiles
 
@@ -424,7 +471,7 @@ Profiles are defined in [config/profiles.json](config/profiles.json), not in cod
 
 A profile names candidates. A provider of the profile still runs only when it is enabled, configured and within the budget; the order of these checks is in [PROVIDERS.md](PROVIDERS.md). `REPORT_DEFAULT_PROFILE` (`standard`) is used when a job names none.
 
-ffmpeg always runs. The summary runs last, after the analyzers or their deadline (65 % of `REPORT_TIMEOUT`), and the embeddings run after the summary.
+ffmpeg always runs. The summary runs last, after the analyzers or their deadline (65 % of `REPORT_TIMEOUT`), and the text embeddings, when on, run after the summary.
 
 ## Budget
 
@@ -440,10 +487,10 @@ The budget is the smaller of `REPORT_MAX_COST` and `options.max_cost`; `0` means
 
 - The consumer is a durable pull consumer with explicit ack. Every instance shares it, so instances scale horizontally.
 - While a job runs, AIR calls `InProgress()` every `NATS_ACK_WAIT/3` and refreshes the job lock.
-- AIR acks a message only after JetStream confirms the publish of the report.
-- **Idempotency.** A job lock in KV stops two instances from running the same `job_id` at once; a crashed instance's lease expires and another takes over. A delivery whose report is already stored republishes it without a new analysis. Paid provider results are stored as they finish and reused by the next delivery of the same file (same sha256).
+- The parts of a report are published while the job runs. A part that could not be published then (NATS away) goes out at the end of the job. AIR acks a job only after JetStream confirmed every part and the `complete` part.
+- **Idempotency.** A job lock in KV stops two instances from running the same `job_id` at once; a crashed instance's lease expires and another takes over. A delivery whose report is already stored republishes its parts without a new analysis. Paid provider results are stored as they finish and reused by the next delivery of the same file (same sha256).
 - **Retries.** A retryable failure before any paid work (download, network) is nak'ed with exponential backoff and jitter until `NATS_MAX_DELIVER`. Partial and complete reports are final.
-- Delivery is at least once. A request in flight during a crash can be billed twice. AIR sends provider idempotency keys where an API supports them. The result stream drops duplicate `job_id`s within `NATS_DUPLICATE_WINDOW`, but consumers should still deduplicate by `job_id`.
+- Delivery is at least once. A request in flight during a crash can be billed twice. AIR sends provider idempotency keys where an API supports them. The result stream drops duplicate message ids (`<job_id>.<part>`) within `NATS_DUPLICATE_WINDOW`, but consumers should still deduplicate by `job_id` and part.
 - **Shutdown.** On SIGTERM, running jobs get `SHUTDOWN_TIMEOUT` to finish. Unfinished jobs are nak'ed at once, and temp folders are always removed. Stale job folders from a crash are cleaned at start and every `TEMP_TTL/4`.
 - With `NATS_SETUP=true`, the default, AIR creates or updates its streams and buckets at start.
 
@@ -508,36 +555,57 @@ API: `GET /api/session`, `POST /api/login`, `POST /api/logout`, `GET /api/info`,
 
 ## Go client
 
-`github.com/angels-you/air/client` is the public client over NATS JetStream, in the types of `github.com/angels-you/air/models`. Sending a job and receiving reports are two independent sides: nothing waits for the analysis.
+`github.com/angels-you/air/client` is the public client over NATS JetStream, in the types of `github.com/angels-you/air/models`. Sending a job and receiving its results are two independent sides: the sender gives the track id and forgets the job, and every result carries that id.
 
 ```go
-c, err := client.New(ctx, client.Config{URL: "nats://nats:4222", Progress: "music.report.progress"})
+c, err := client.New(ctx, client.Config{URL: "nats://nats:4222", Durable: "backend"})
 defer c.Close()
 
-// 1. send a job (track id inside) and go on
+// 1. send a job with the track id (an integer or a string) and forget it
 job := client.NewJob(12345, "https://storage.example.com/song.flac") // new job_id, default options
 job.UID, job.Artist, job.Title = 1001, "TFNY", "It's All Right"
 job.Options.Profile = "standard"
 err = c.Send(ctx, job)
 
-// 2. elsewhere: every report as it is ready, the track id inside
-err = c.Results(ctx, "backend", func(ctx context.Context, r *models.Result) error {
-    return save(r.ID, r) // r.Technical, r.Music, r.Summary, r.Lyrics, r.Embeddings ...
-})
-
-// optional: progress events from Config.Progress, the track id inside
-stop, err := c.Progress(func(p models.Progress) { show(p.ID, p.Stage, p.Progress) })
+// 2. elsewhere: each part as soon as it is ready, the track id in v.ID
+stop, err := c.SubscribeBase(func(v models.ResultBase) { saveTechnical(v.ID, v.Technical) })
+stop, err = c.SubscribeTone(func(v models.ResultTone) { saveMusic(v.ID, v.Music) })
+stop, err = c.SubscribeGenres(func(v models.ResultGenres) { saveGenres(v.ID, v.Genres) })
+stop, err = c.SubscribeVectors(func(v models.ResultVectors) { index(v.ID, v.Embeddings) })
+stop, err = c.SubscribeComplete(func(v models.ResultComplete) { done(v.ID, v.Status, v.Cost.Total) })
 ```
+
+| Subscription | Handler gets | Data |
+|---|---|---|
+| `SubscribeBase` | `models.ResultBase` | `Technical` |
+| `SubscribeFingerprint` | `models.ResultFingerprint` | `Fingerprints`, `Recognition`, `Metadata` |
+| `SubscribeTone` | `models.ResultTone` | `Music` |
+| `SubscribeStruct` | `models.ResultStruct` | `Structure`, `TimeSignature`, `Beats`, `Downbeats` |
+| `SubscribeLyrics` | `models.ResultLyrics` | `Lyrics`, `Stems` |
+| `SubscribeGenres` | `models.ResultGenres` | `Genres` |
+| `SubscribeMood` | `models.ResultMood` | `Mood` |
+| `SubscribeSum` | `models.ResultSum` | `Summary`, `Lyrics` (the analysis of the words), `Report` |
+| `SubscribeSimilar` | `models.ResultSimilar` | `Artists`, `Tracks` |
+| `SubscribeVectors` | `models.ResultVectors` | `Embeddings` of the audio |
+| `SubscribeComplete` | `models.ResultComplete` | the job status, `Parts`, `Providers`, `Cost`, `Usage`, `Warnings`, `Meta` |
+
+Every handler value embeds `models.PartHead`: `ID` (the track id), `JobID`, `UID`, `Part`, `Status`, `ElapsedMS`, `Providers`, `Provenance`, `Errors`. Check `Status` before using the data: a part comes for every job, also as `failed` or `skipped`. An integer id comes back as an `int64`, a string id as a `string`, both exactly as sent.
+
+- With `Config.Durable` each subscription is a durable consumer named `<durable>_<part>`: instances with the same name share the parts, a part is acked when the handler returns, and reading goes on where it stopped, so nothing is lost while the reader is down. Without it a subscription sees only the parts published while it is open.
+- `stop()` ends a subscription.
+- A part too large for a NATS message arrives as a reference and the client reads it from the Object Store before calling the handler.
+- Delivery is at-least-once: a handler must be idempotent by `JobID` and `Part`.
+- The subjects default to those of the service; `Config.Subjects` sets the subject of a part when the service has its own `NATS_RESULT_*`.
+
+The other calls:
 
 | Call | Use |
 |---|---|
 | `Send(ctx, job)` | Publish the job; returns when JetStream stored it. `job_id` is the message id: a repeat inside the duplicate window returns `ErrDuplicate`. |
-| `Results(ctx, durable, handler)` | Read every report with a durable consumer until `ctx` ends; instances with the same name share the reports. Acked when the handler returns nil, redelivered after 10 s when it returns an error. |
 | `Progress(fn)` | Progress events of every job, from the subject in `Config.Progress` (the `NATS_PROGRESS` of the service; no default: `ErrNoProgress` when empty). Plain messages, lost while disconnected. |
-| `Decode(ctx, data)` | Turn one message of the result subject into a report, reading a large one from the Object Store. |
 | `Use(nc, cfg)` | A client on your own `*nats.Conn`. |
 
-The track id of the job (`Job.ID`) comes back as `Result.ID` and `Progress.ID`. Start from `client.NewJob` or `models.DefaultOptions()`: the zero `models.Options` turns every block off. A report too large for a NATS message arrives as a reference, and the client reads the full report from the Object Store. A report with status `failed` reaches the handler like any other. Delivery is at-least-once, so the handler must be idempotent by `JobID`. The subject and stream names default to those of the service (`Config.In`, `Out`, `StreamOut`); the progress subject is set explicitly. The service must have started once, because it creates the streams.
+Start from `client.NewJob` or `models.DefaultOptions()`: the zero `models.Options` turns every block off. A failed job reaches the handlers like any other: every part comes with status `failed`. The subject and stream names default to those of the service (`Config.In`, `Subjects`, `StreamOut`); the progress subject is set explicitly. The service must have started once, because it creates the streams.
 
 ## Observability
 
@@ -599,8 +667,8 @@ cmd/test.sh        # go vet and go test -race -count=1 ./...
 |---|---|
 | `cmd/reporter/` | `main.go`: configuration, provider registration, health server, consumer |
 | `cmd/` | `Dockerfile` of the `air` image, `.env.example`, and the scripts: `lib.sh` (shared by the build and push scripts), `services/` (one push script per model image and `index.sh` with the progress), `build.sh`, `push.sh`, `run.sh`, `services.sh`, `deploy.sh`, `job.sh`, `test.sh` |
-| `client/` | The public Go client over NATS: send a job, read the reports and progress in the `models` types |
-| `models/` | The public contract: job, options, report, provider result, technical, music, summary, lyrics, embeddings, fingerprints, similarity, cost, usage |
+| `client/` | The public Go client over NATS: send a job, subscribe to the parts of the reports and to the progress, all in the `models` types |
+| `models/` | The public contract: job, options, report and its parts, provider result, technical, music, summary, lyrics, embeddings, fingerprints, similarity, cost, usage |
 | `internal/config` | Every environment key, Docker secrets via `KEY_FILE`, validation |
 | `internal/nats` | JetStream consumer: ack after a confirmed publish, `InProgress`, backoff with jitter, payload limit, progress events |
 | `internal/storage` | NATS KV job locks and async ids, Object Store for paid provider results and reports |
@@ -618,7 +686,7 @@ cmd/test.sh        # go vet and go test -race -count=1 ./...
 | `services/<name>/` | One local model each: Python server, Dockerfile, Go client (`client/`), command line tool (`cmd/`), README |
 | `config/` | `profiles.json`, `pricing.json` |
 | `prompts/` | `music_reporter.md` (summary system prompt), `audio_analysis.md`, `refgenres.txt` (the genre reference of the summary), tag vocabularies (`genres.json` …) |
-| `schemas/` | `job.json`, `result.json`, `music_summary.json`, `audio_analysis.json`, `provider_result.json` |
+| `schemas/` | `job.json`, `result.json`, `part.json`, `music_summary.json`, `audio_analysis.json`, `provider_result.json` |
 | `docker-compose.yml`, `docker-compose.gpu.yml` | NATS, `air` and the model services; the GPU override |
 
 Adding a provider is one package and one `Register` line: see [Writing a provider](PROVIDERS.md#writing-a-provider).

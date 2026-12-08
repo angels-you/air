@@ -2,36 +2,60 @@
 // has two independent sides, both in the models of
 // github.com/angels-you/air/models:
 //
-//	c, err := client.New(ctx, client.Config{URL: "nats://nats:4222"})
+//	c, err := client.New(ctx, client.Config{URL: "nats://nats:4222", Durable: "backend"})
 //	defer c.Close()
 //
-//	// 1. send a job and go on: nothing waits for the report
+//	// 1. send a job with the track id and forget it: nothing waits
 //	job := client.NewJob(12345, "https://storage.example.com/song.flac")
 //	job.Artist, job.Title = "TFNY", "It's All Right"
 //	err = c.Send(ctx, job)
 //
-//	// 2. elsewhere: every report as it is ready, the track id inside
-//	err = c.Results(ctx, "backend", func(ctx context.Context, r *models.Result) error {
-//		return save(r.ID, r) // r.ID is the track id of the job
-//	})
+//	// 2. elsewhere: the report comes in parts, each as soon as it is
+//	// ready and each with the track id of the job in ID
+//	stop, err := c.SubscribeBase(func(v models.ResultBase) { save(v.ID, v.Technical) })
+//	stop, err = c.SubscribeGenres(func(v models.ResultGenres) { save(v.ID, v.Genres) })
+//	stop, err = c.SubscribeComplete(func(v models.ResultComplete) { done(v.ID, v.Status) })
 //
-//	// optional: progress events, the track id inside
-//	// (Config.Progress must name the subject: it has no default)
+// The parts and their subjects (Config.Subjects, NATS_RESULT_* of the
+// service):
+//
+//	SubscribeBase         ai.air.result.base         the file: format, loudness, quality
+//	SubscribeFingerprint  ai.air.result.fingerprint  fingerprints, recognition, catalogs
+//	SubscribeTone         ai.air.result.tone         bpm, key, features, spectrum
+//	SubscribeStruct       ai.air.result.struct       sections of the track, its beat grid
+//	SubscribeLyrics       ai.air.result.lyrics       the language, the words, the stems
+//	SubscribeGenres       ai.air.result.genres       genres
+//	SubscribeMood         ai.air.result.mood         moods, emotions, activities
+//	SubscribeSum          ai.air.result.sum          descriptions of the summary
+//	SubscribeSimilar      ai.air.result.similar      similar artists and tracks
+//	SubscribeVectors      ai.air.result.vectors      embeddings of the audio
+//	SubscribeComplete     ai.air.result.complete     the end of the job: status, cost
+//
+// Every part of a job comes once, whatever happened: its Status tells
+// complete, partial, failed or skipped. The parts of a job come in no
+// fixed order, except that complete is the last: it ends the job, and
+// there is no other final message. An integer id comes back as an int64,
+// a string id as a string.
+//
+// With Config.Durable the subscriptions are durable consumers: instances
+// with the same name share the parts, each part is acked after the
+// handler returns and reading continues where it stopped. Without it a
+// subscription sees only what is published while it is open.
+//
+// Progress events are optional (Config.Progress must name the subject: it
+// has no default):
+//
 //	stop, err := c.Progress(func(p models.Progress) { show(p.ID, p.Stage, p.Progress) })
 //
-// Results is a durable consumer: several instances with the same name
-// share the reports, each is acked after the handler. A report too large
-// for a NATS message comes as a reference: the client reads the full
-// report from the NATS Object Store.
+// A part too large for a NATS message comes as a reference: the client
+// reads it from the NATS Object Store before the handler is called.
 //
-// Delivery is at-least-once: a handler can see a report twice and must
-// be idempotent by Result.JobID.
+// Delivery is at-least-once: a handler can see a part twice and must be
+// idempotent by JobID and the part.
 package client
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -64,9 +88,17 @@ type Config struct {
 	Name     string // connection name, default "air client"
 
 	In        string // NATS_IN of the service, default ai.air.in
-	Out       string // NATS_OUT of the service, default ai.air.out
 	Progress  string // NATS_PROGRESS of the service; no default: Progress needs it set
-	StreamOut string // NATS_STREAM_OUT, default REPORTER_OUT
+	StreamOut string // NATS_STREAM_OUT, the stream of the parts, default REPORTER_OUT
+
+	// Subjects of the parts when the service has its own (NATS_RESULT_*);
+	// the default of a part is ai.air.result.<part>
+	Subjects map[models.Part]string
+
+	// Durable names the readers of the parts (Subscribe*): instances with
+	// the same name share them and go on where they stopped. Empty: a
+	// subscription sees only the parts published while it is open
+	Durable string
 
 	// PublishTimeout of one job publish, default 10s
 	PublishTimeout time.Duration
@@ -83,9 +115,6 @@ func (a *Config) defaults() {
 	if a.In == "" {
 		a.In = "ai.air.in"
 	}
-	if a.Out == "" {
-		a.Out = "ai.air.out"
-	}
 	if a.StreamOut == "" {
 		a.StreamOut = "REPORTER_OUT"
 	}
@@ -94,7 +123,7 @@ func (a *Config) defaults() {
 	}
 }
 
-// Client publishes jobs and reads reports. Safe for concurrent use.
+// Client publishes jobs and reads their results. Safe for concurrent use.
 type Client struct {
 	cfg Config
 	nc  *nats.Conn
@@ -164,12 +193,13 @@ func (a *Client) Close() {
 	}
 }
 
-// NewJob is a job for the track id and its audio url, with a new job_id,
-// the current time and the default options (everything asked for). The
-// id comes back in Result.ID and Progress.ID. Always start from it or
-// from models.DefaultOptions: the zero models.Options turns every block
-// of the report off.
-func NewJob(id int64, url string) *models.Job {
+// NewJob is a job for the track id (an integer or a string) and its audio
+// url, with a new job_id, the current time and the default options
+// (everything asked for). The id comes back in every part of the report
+// and in Progress.ID. Always start from it or from
+// models.DefaultOptions: the zero models.Options turns every block of the
+// report off.
+func NewJob(id any, url string) *models.Job {
 	return &models.Job{
 		JobID:   nuid.Next(),
 		ID:      id,
@@ -180,7 +210,8 @@ func NewJob(id int64, url string) *models.Job {
 }
 
 // Send publishes a job and returns when JetStream has stored it; it does
-// not wait for the analysis: the report comes to Results. An
+// not wait for the analysis: the report comes in parts to the Subscribe*
+// handlers. An
 // empty job_id and created are filled in the job. job_id is the message
 // id: a second publish of the same job_id inside the duplicate window of
 // the stream is not stored again and returns ErrDuplicate (the first one
@@ -219,55 +250,6 @@ func (a *Client) Send(ctx context.Context, job *models.Job) error {
 	return nil
 }
 
-// Decode turns a message of the result subject into a report. When the
-// message is a reference (Result.Object), the full report is read from
-// the object store and checked against its sha256; the reference stays
-// in Result.Object.
-func (a *Client) Decode(ctx context.Context, data []byte) (*models.Result, error) {
-	var res models.Result
-
-	err := json.Unmarshal(data, &res)
-	if err != nil {
-		return nil, fmt.Errorf("air client: report json: %w", err)
-	}
-
-	if res.Object == nil {
-		return &res, nil
-	}
-
-	ref := res.Object
-
-	store, err := a.js.ObjectStore(ctx, ref.Bucket)
-	if err != nil {
-		return &res, fmt.Errorf("air client: object store %s: %w", ref.Bucket, err)
-	}
-
-	full, err := store.GetBytes(ctx, ref.Name)
-	if err != nil {
-		return &res, fmt.Errorf("air client: large report %s (expired?): %w", ref.Name, err)
-	}
-
-	if ref.SHA256 != "" {
-		sum := sha256.Sum256(full)
-		if hex.EncodeToString(sum[:]) != ref.SHA256 {
-			// a redelivery rewrote the object: the stored one is the newest report
-			var newer models.Result
-			if json.Unmarshal(full, &newer) != nil || newer.JobID != res.JobID {
-				return &res, fmt.Errorf("air client: large report %s does not match its checksum", ref.Name)
-			}
-		}
-	}
-
-	var out models.Result
-	err = json.Unmarshal(full, &out)
-	if err != nil {
-		return &res, fmt.Errorf("air client: large report json: %w", err)
-	}
-
-	out.Object = ref
-	return &out, nil
-}
-
 // Progress calls fn with the progress events of every job until stop is
 // called; Progress.ID is the track id, Progress.JobID the job. Events are
 // plain NATS messages: approximate, monotonic per job, lost while
@@ -288,75 +270,4 @@ func (a *Client) Progress(fn func(models.Progress)) (stop func(), err error) {
 	}
 
 	return func() { sub.Unsubscribe() }, nil
-}
-
-// Results reads every report with a durable consumer named durable and
-// calls handler for each, until ctx ends; Result.ID is the track id of
-// the job. Instances with the same durable
-// share the reports. A report is acked when handler returns nil and
-// redelivered after a delay when it returns an error or the full report
-// of a reference cannot be read; a message that is not a report is
-// dropped. Reading starts from the oldest report the stream holds the
-// first time the durable is made, then continues where it stopped.
-func (a *Client) Results(ctx context.Context, durable string, handler func(context.Context, *models.Result) error) error {
-	if durable == "" {
-		return errors.New("air client: Results needs a durable name")
-	}
-
-	cons, err := a.js.CreateOrUpdateConsumer(ctx, a.cfg.StreamOut, jetstream.ConsumerConfig{
-		Durable:       durable,
-		Description:   "AIR reports reader",
-		FilterSubject: a.cfg.Out,
-		AckPolicy:     jetstream.AckExplicitPolicy,
-		AckWait:       time.Minute,
-		MaxDeliver:    -1,
-	})
-	if err != nil {
-		return fmt.Errorf("air client: consumer %s on %s: %w", durable, a.cfg.StreamOut, err)
-	}
-
-	it, err := cons.Messages()
-	if err != nil {
-		return fmt.Errorf("air client: consumer %s: %w", durable, err)
-	}
-	defer it.Stop()
-
-	done := make(chan struct{})
-	defer close(done)
-	go func() {
-		select {
-		case <-ctx.Done():
-			it.Stop()
-		case <-done:
-		}
-	}()
-
-	for {
-		msg, err := it.Next()
-		if err != nil {
-			if ctx.Err() != nil {
-				return nil
-			}
-			return fmt.Errorf("air client: consumer %s: %w", durable, err)
-		}
-
-		var head struct {
-			JobID string `json:"job_id"`
-		}
-		if json.Unmarshal(msg.Data(), &head) != nil || head.JobID == "" {
-			msg.Term()
-			continue
-		}
-
-		res, err := a.Decode(ctx, msg.Data())
-		if err == nil {
-			err = handler(ctx, res)
-		}
-		if err != nil {
-			msg.NakWithDelay(10 * time.Second)
-			continue
-		}
-
-		msg.Ack()
-	}
 }

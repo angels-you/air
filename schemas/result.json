@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "version": "2.0.0",
-  "title": "AIR report (NATS_OUT)",
+  "title": "AIR report: the internal shape, shown by the check page and cut into the part messages (schemas/part.json)",
   "type": "object",
   "required": [
     "schema_version",
@@ -41,7 +41,12 @@
       "minLength": 1
     },
     "id": {
-      "type": "integer"
+      "description": "the track id of the job, echoed as is: an integer or a string; null when the job had none",
+      "type": [
+        "integer",
+        "string",
+        "null"
+      ]
     },
     "uid": {
       "type": "integer"
@@ -236,6 +241,34 @@
         }
       }
     },
+    "parts": {
+      "description": "the messages the report was published in (NATS_RESULT_*), by key: base, fingerprint, tone, struct, lyrics, genres, mood, sum, similar, vectors.audio, vectors.text",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "enum": [
+              "complete",
+              "partial",
+              "failed",
+              "skipped"
+            ]
+          },
+          "providers": {
+            "description": "the planned providers the part is made of",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
     "report": {
       "type": "object"
     },
@@ -283,15 +316,6 @@
       }
     },
     "meta": {},
-    "object": {
-      "type": "object",
-      "required": [
-        "bucket",
-        "name",
-        "size",
-        "sha256"
-      ]
-    },
     "debug": {
       "type": "object",
       "required": [

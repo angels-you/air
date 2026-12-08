@@ -19,13 +19,19 @@ import (
 
 // Preferences: for each value, the providers in order of trust.
 var (
-	tempoOrder     = []string{"allinone", "essentia", "librosa", "cyanite", "reccobeats"}
+	tempoOrder     = []string{"essentia", "librosa", "cyanite", "reccobeats"}
 	keyOrder       = []string{"essentia", "cyanite", "librosa"}
 	beatsOrder     = []string{"allinone", "librosa"}
 	structureOrder = []string{"songformer", "allinone", "cyanite"}
 	featuresOrder  = []string{"reccobeats", "cyanite", "essentia"}
 	lyricsOrder    = []string{"whisper", "openai_transcribe", "gemini"}
 )
+
+// gridProviders analyze the structure of the track, slowly. The tone of
+// the report (bpm, key, rhythm) never comes from them: it is published
+// before they end. Their beat grid (beats, downbeats, time signature) is
+// kept apart and their bpm is only compared with the chosen one.
+var gridProviders = map[string]bool{"allinone": true, "songformer": true}
 
 // Report is the aggregated part of the result.
 type Report struct {
@@ -136,6 +142,19 @@ func (a *builder) ordered(prefer []string) []*models.ProviderResult {
 	return out
 }
 
+// tone are the useful results that may give the tone of the track: the
+// preferred first, never a structure analyzer.
+func (a *builder) tone(prefer []string) []*models.ProviderResult {
+	var out []*models.ProviderResult
+	for _, r := range a.ordered(prefer) {
+		if !gridProviders[r.Provider] {
+			out = append(out, r)
+		}
+	}
+
+	return out
+}
+
 // prov records the source of a value.
 func (a *builder) prov(path, provider, method string) {
 	a.report.Provenance[path] = models.Provenance{Provider: provider, Method: method}
@@ -172,14 +191,29 @@ func (a *builder) music() {
 	a.report.Music = m
 }
 
-// tempo chooses the bpm of the most trusted provider and relates every
-// other reading to it: 60 and 120 bpm are the same tempo at different
-// pulse levels, never averaged.
+// tempo chooses the bpm of the most trusted tone provider and relates
+// every other reading to it, those of the structure analyzers included:
+// 60 and 120 bpm are the same tempo at different pulse levels, never
+// averaged.
 func (a *builder) tempo(m *models.Music) {
 	var chosen *float64
+
+	list := a.tone(tempoOrder)
 	for _, r := range a.ordered(tempoOrder) {
+		if gridProviders[r.Provider] {
+			list = append(list, r)
+		}
+	}
+
+	for _, r := range list {
 		bpm := number(r.Features, "bpm")
 		if bpm == nil || *bpm <= 0 {
+			continue
+		}
+
+		if chosen == nil && gridProviders[r.Provider] {
+			// alone it is not the tempo of the report: only a reading
+			a.report.BPMCandidates = append(a.report.BPMCandidates, models.BPMReading{Provider: r.Provider, BPM: math.Round(*bpm*10) / 10, Relation: "different"})
 			continue
 		}
 
@@ -197,7 +231,7 @@ func (a *builder) tempo(m *models.Music) {
 	}
 
 	for _, c := range a.report.BPMCandidates {
-		if c.Relation == "different" {
+		if c.Relation == "different" && chosen != nil {
 			a.report.Warnings = append(a.report.Warnings, fmt.Sprintf("tempo: %s reads %.1f bpm against %.1f bpm", c.Provider, c.BPM, *chosen))
 		}
 	}
@@ -292,7 +326,7 @@ var (
 // features: rhythm follows the tempo provider, harmony the key provider,
 // melody is the note transcription.
 func (a *builder) descriptors(m *models.Music) {
-	a.take(m.Rhythm, "music.rhythm.", rhythmKeys, a.ordered(tempoOrder))
+	a.take(m.Rhythm, "music.rhythm.", rhythmKeys, a.tone(tempoOrder))
 	a.take(m.Harmony, "music.harmony.", harmonyKeys, a.ordered(keyOrder))
 
 	if r := a.useful("basicpitch"); r != nil {

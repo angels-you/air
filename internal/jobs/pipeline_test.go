@@ -175,6 +175,7 @@ func setup(t *testing.T, openaiURL string) (*Pipeline, string) {
 	cfg.Defaults()
 	cfg.APIKey, cfg.BaseURL, cfg.SummaryModel, cfg.Insecure, cfg.Attempts = "test-key", openaiURL+"/v1", "test-model", true, 1
 	cfg.EmbeddingsDimensions = 8
+	cfg.EmbeddingsEnabled = true // off by default: the check page still shows them
 
 	prompt, err := openai.LoadPrompt(filepath.Join(root, "prompts/music_reporter.md"))
 	if err != nil {

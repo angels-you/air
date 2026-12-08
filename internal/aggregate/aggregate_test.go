@@ -85,14 +85,29 @@ func TestTempoOrderNoAveraging(t *testing.T) {
 		t.Errorf("time signature = %v", m.TimeSignature)
 	}
 
-	// allinone outranks librosa
+	// a structure model never gives the tempo of the report (the tone is
+	// published before it ends): its bpm is a reading beside the chosen one
 	results["allinone"] = ok("allinone", map[string]any{"bpm": 60.0, "method": "all_in_one"}, nil)
 	rep = Build(job, results, nil, all())
-	if *rep.Music.BPM != 60 || rep.Provenance["music.bpm"].Provider != "allinone" || rep.Provenance["music.bpm"].Method != "all_in_one" {
-		t.Errorf("allinone first: %v %+v", *rep.Music.BPM, rep.Provenance["music.bpm"])
+	if *rep.Music.BPM != 120 || rep.Provenance["music.bpm"].Provider != "librosa" {
+		t.Errorf("the tempo with allinone: %v %+v", *rep.Music.BPM, rep.Provenance["music.bpm"])
 	}
-	if rep.BPMCandidates[1].Relation != "double_time" {
-		t.Errorf("librosa relation = %+v", rep.BPMCandidates[1])
+	last := rep.BPMCandidates[len(rep.BPMCandidates)-1]
+	if len(rep.BPMCandidates) != 4 || last.Provider != "allinone" || last.BPM != 60 || last.Relation != "half_time" {
+		t.Errorf("candidates = %+v", rep.BPMCandidates)
+	}
+
+	// essentia is the first choice
+	results["essentia"] = ok("essentia", map[string]any{"bpm": 119.6}, nil)
+	rep = Build(job, results, nil, all())
+	if *rep.Music.BPM != 119.6 || rep.Provenance["music.bpm"].Provider != "essentia" {
+		t.Errorf("essentia first: %v %+v", *rep.Music.BPM, rep.Provenance["music.bpm"])
+	}
+
+	// alone, a structure model leaves the tempo unknown and warns of nothing
+	rep = Build(job, map[string]*models.ProviderResult{"allinone": results["allinone"]}, nil, all())
+	if rep.Music.BPM != nil || len(rep.BPMCandidates) != 1 || rep.BPMCandidates[0].Provider != "allinone" || len(rep.Warnings) != 0 {
+		t.Errorf("allinone alone: bpm %v candidates %+v warnings %v", rep.Music.BPM, rep.BPMCandidates, rep.Warnings)
 	}
 }
 
@@ -451,9 +466,10 @@ func TestDescriptors(t *testing.T) {
 	rep := Build(&models.Job{}, results, nil, all())
 	m := rep.Music
 
-	// rhythm follows the tempo provider: allinone beats, essentia variation (first that has it)
-	if m.Rhythm["beats_count"] != 449.0 || m.Rhythm["tempo_variation"] != 14.4 {
-		t.Fatalf("rhythm = %v", m.Rhythm)
+	// rhythm follows the tempo provider, essentia first; nothing of the
+	// structure model (allinone) is in the tone of the report
+	if m.Rhythm["beats_count"] != 904.0 || m.Rhythm["tempo_variation"] != 14.4 || m.Rhythm["bars_count"] != nil || *m.BPM != 165.5 {
+		t.Fatalf("rhythm = %v bpm = %v", m.Rhythm, *m.BPM)
 	}
 	if p := rep.Provenance["music.rhythm.tempo_variation"]; p.Provider != "essentia" {
 		t.Fatalf("tempo_variation provenance = %+v", p)

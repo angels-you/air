@@ -1,6 +1,8 @@
 // Package nats is the JetStream side of AIR: one durable pull consumer
-// shared by every instance on NATS_IN, results on NATS_OUT, progress on
-// NATS_PROGRESS, job locks and stored reports in KV and the object store.
+// shared by every instance on NATS_IN, the parts of a report on
+// NATS_RESULT_* as they are ready and NATS_RESULT_COMPLETE at the end,
+// progress on NATS_PROGRESS, job locks and stored reports in KV and the
+// object store.
 package nats
 
 import (
@@ -29,6 +31,10 @@ type Delivery struct {
 	Attempt  int                   // 1 for the first delivery
 	Last     bool                  // no delivery follows a retryable failure
 	Progress func(models.Progress) // optional events; never blocks
+
+	// Part publishes one part of the report while the job runs (parts.go);
+	// a part not given to it is published with the final report
+	Part func(*models.Message)
 }
 
 // Processor turns a job into its report (jobs.Pipeline).
@@ -36,14 +42,19 @@ type Processor interface {
 	Process(ctx context.Context, d *Delivery) *models.Result
 }
 
-// Consumer pulls jobs and publishes one report per job.
+// Consumer pulls jobs and publishes the report of each in parts: every
+// part on its subject as soon as it is ready, then the end of the job
+// (NATS_RESULT_COMPLETE). The whole report is not published; it is stored
+// to publish its parts again.
 //
 // A delivery ends one of these ways:
 //
 //	stored report     a report of the job exists (an earlier delivery published it or
-//	                  crashed after saving it): published again without analysis, acked
+//	                  crashed after saving it): its parts are published again without
+//	                  analysis, acked
 //	locked            another live instance runs the same job_id: nak with a delay
-//	final report      saved, published (confirmed by JetStream, message id job_id), acked
+//	final report      saved, its parts not sent yet and the end of the job published
+//	                  (each confirmed by JetStream), acked
 //	retryable failure no report, nak with exponential backoff and jitter while
 //	                  deliveries remain (NATS_MAX_DELIVER); the last one is final
 //	unfinished on stop nak at once: another instance takes it
@@ -52,9 +63,9 @@ type Processor interface {
 // Delivery is at least once. Paid provider results are stored as they
 // finish and reused by the next delivery of the same file, so a crash
 // does not pay twice for them; a request in flight during a crash may
-// still be billed twice. The result stream drops a second report with the
-// same job_id within NATS_DUPLICATE_WINDOW; consumers should still
-// deduplicate by job_id.
+// still be billed twice. The result stream drops a second message with the
+// same id (job_id and the part) within NATS_DUPLICATE_WINDOW; consumers
+// should still deduplicate by job_id and part.
 type Consumer struct {
 	cfg     config.NATS
 	worker  string
@@ -187,8 +198,8 @@ func (a *Consumer) streams(ctx context.Context) error {
 
 	_, err = a.js.CreateOrUpdateStream(ctx, jetstream.StreamConfig{
 		Name:        a.cfg.StreamOut,
-		Description: "AIR reports",
-		Subjects:    []string{a.cfg.Out},
+		Description: "AIR reports in parts",
+		Subjects:    a.cfg.Results(),
 		Retention:   jetstream.LimitsPolicy,
 		Storage:     storage,
 		Replicas:    a.cfg.Replicas,
@@ -196,7 +207,7 @@ func (a *Consumer) streams(ctx context.Context) error {
 		Duplicates:  a.cfg.DuplicateWindow,
 	})
 	if err != nil {
-		return fmt.Errorf("nats: stream %s of %s (another stream may hold the subject): %w", a.cfg.StreamOut, a.cfg.Out, err)
+		return fmt.Errorf("nats: stream %s of NATS_RESULT_* (another stream may hold a subject): %w", a.cfg.StreamOut, err)
 	}
 
 	return nil
@@ -333,6 +344,8 @@ func (a *Consumer) handle(work context.Context, msg jetstream.Msg, p Processor, 
 	stop := make(chan struct{})
 	go a.keepAlive(ctx, msg, lock, stop, cancel, log)
 
+	sender := a.newParts(j.JobID, log)
+
 	last := meta.NumDelivered >= uint64(a.cfg.MaxDeliver)
 	res := p.Process(ctx, &Delivery{
 		Job:      j,
@@ -340,6 +353,7 @@ func (a *Consumer) handle(work context.Context, msg jetstream.Msg, p Processor, 
 		Attempt:  int(meta.NumDelivered),
 		Last:     last,
 		Progress: a.progressFunc(j),
+		Part:     sender.early,
 	})
 
 	close(stop)
@@ -357,7 +371,7 @@ func (a *Consumer) handle(work context.Context, msg jetstream.Msg, p Processor, 
 		log.Info("nats: retry later", "delay_ms", delay.Milliseconds())
 		a.settle(msg.NakWithDelay(delay), "nak", j.JobID)
 	default:
-		a.report(msg, res, meta.NumDelivered, log)
+		a.report(msg, res, meta.NumDelivered, sender, log)
 	}
 }
 
@@ -376,7 +390,6 @@ func (a *Consumer) decode(msg jetstream.Msg) (*models.Job, bool) {
 	// the ids alone; a wrong id type must not hide the job_id
 	var head struct {
 		JobID string `json:"job_id"`
-		ID    any    `json:"id"`
 		UID   any    `json:"uid"`
 	}
 	herr := json.Unmarshal(msg.Data(), &head)
@@ -384,13 +397,13 @@ func (a *Consumer) decode(msg jetstream.Msg) (*models.Job, bool) {
 	if herr == nil && head.JobID != "" {
 		now := time.Now().Unix()
 		res := &models.Result{
-			SchemaVersion: models.SchemaVersion, JobID: head.JobID, ID: number(head.ID), UID: number(head.UID),
+			SchemaVersion: models.SchemaVersion, JobID: head.JobID, ID: models.IDOf(msg.Data()), UID: number(head.UID),
 			Status: models.StatusFailed, Started: now, Finished: now,
 			Warnings: []string{},
 			Errors:   []*models.ProviderError{models.NewError(models.CodeInvalidJob, "the job does not match the model", false, nil)},
 		}
 		a.log.Warn("nats: invalid job", "job_id", head.JobID)
-		a.report(msg, res, 1, a.log.With("job_id", head.JobID))
+		a.report(msg, res, 1, nil, a.log.With("job_id", head.JobID))
 		return nil, false
 	}
 
@@ -399,7 +412,7 @@ func (a *Consumer) decode(msg jetstream.Msg) (*models.Job, bool) {
 	return nil, false
 }
 
-// number is an id when it is one.
+// number is a user id when it is one.
 func number(v any) int64 {
 	f, ok := v.(float64)
 	if !ok || f != float64(int64(f)) {
@@ -409,7 +422,8 @@ func number(v any) int64 {
 	return int64(f)
 }
 
-// republish sends a stored report; false when none is stored.
+// republish publishes the parts of a stored report again; false when none
+// is stored.
 func (a *Consumer) republish(ctx context.Context, msg jetstream.Msg, jobID string, log *slog.Logger) bool {
 	data, err := a.store.LoadReport(ctx, jobID)
 	if err != nil {
@@ -419,13 +433,9 @@ func (a *Consumer) republish(ctx context.Context, msg jetstream.Msg, jobID strin
 		return false
 	}
 
-	// the stored report may be larger than a message
-	if len(data) > a.maxPayload() {
-		var res models.Result
-		if json.Unmarshal(data, &res) != nil {
-			return false
-		}
-		data, _ = json.Marshal(res.Stub(a.store.Ref(jobID, data)))
+	var res models.Result
+	if json.Unmarshal(data, &res) != nil {
+		return false
 	}
 
 	log.Info("nats: report already made, published again without analysis")
@@ -433,15 +443,28 @@ func (a *Consumer) republish(ctx context.Context, msg jetstream.Msg, jobID strin
 		a.metrics.Republished()
 	}
 
-	a.publish(msg, jobID, data, 1, log)
+	// every part again: the stream drops those it already holds
+	sender := a.newParts(jobID, log)
+	if sender.finish(msg, &res, sender.pending(&res), 1) {
+		a.ack(msg, jobID)
+	}
+
 	return true
 }
 
-// report saves and publishes the final report, then acks.
-func (a *Consumer) report(msg jetstream.Msg, res *models.Result, delivered uint64, log *slog.Logger) {
+// report stores the final report, publishes the parts the job did not
+// send while it ran and the end of the job, then acks.
+func (a *Consumer) report(msg jetstream.Msg, res *models.Result, delivered uint64, sender *parts, log *slog.Logger) {
 	ctx, cancel := context.WithTimeout(context.Background(), a.cfg.AckWait)
 	defer cancel()
 
+	if sender == nil {
+		sender = a.newParts(res.JobID, log)
+	}
+
+	rest := sender.pending(res)
+
+	// kept so that a failed publish is repeated without a new paid analysis
 	data, err := json.Marshal(res)
 	if err != nil {
 		log.Error("nats: report json", "error", err.Error())
@@ -449,58 +472,25 @@ func (a *Consumer) report(msg jetstream.Msg, res *models.Result, delivered uint6
 		return
 	}
 
-	max := a.maxPayload()
-	if res.Large {
-		max = 0 // large embeddings: always through the object store
-	}
-	if len(data) > max && res.Shrink() {
-		data, _ = json.Marshal(res)
+	_, err = a.store.SaveReport(ctx, res.JobID, data)
+	if err != nil {
+		log.Warn("nats: report not stored", "error", err.Error())
 	}
 
-	// kept for republishing; the reference of a large report
-	ref, serr := a.store.SaveReport(ctx, res.JobID, data)
-	if serr != nil {
-		log.Warn("nats: report not stored", "error", serr.Error())
+	if !sender.finish(msg, res, rest, delivered) {
+		return
 	}
 
-	if len(data) > max {
-		if ref == nil {
-			// not stored and too large: an explicit size failure
-			fail := res.Stub(nil)
-			fail.Status = models.StatusFailed
-			fail.Errors = append(fail.Errors, models.NewError(models.CodePayloadTooLarge,
-				fmt.Sprintf("the report has %d bytes, the NATS limit is %d and the object store failed", len(data), max), false, nil))
-			data, _ = json.Marshal(fail)
-		} else {
-			log.Info("nats: large report in the object store", "bytes", len(data), "object", ref.Name)
-			data, _ = json.Marshal(res.Stub(ref))
-		}
-	}
-
-	if a.publish(msg, res.JobID, data, delivered, log) {
-		a.store.Forget(ctx, res.JobID, providerNames(res))
-	}
+	a.ack(msg, res.JobID)
+	a.store.Forget(ctx, res.JobID, providerNames(res))
 }
 
-// publish sends data with job_id as the message id and acks after the
-// confirmation; an unconfirmed publish leaves the job to a redelivery.
-func (a *Consumer) publish(msg jetstream.Msg, jobID string, data []byte, delivered uint64, log *slog.Logger) bool {
+// ack acks the job message after its last part was confirmed.
+func (a *Consumer) ack(msg jetstream.Msg, jobID string) {
 	ctx, cancel := context.WithTimeout(context.Background(), a.cfg.AckWait)
 	defer cancel()
 
-	ack, err := a.js.Publish(ctx, a.cfg.Out, data, jetstream.WithMsgID(jobID))
-	if err != nil {
-		log.Warn("nats: report not published, retry later", "error", err.Error())
-		a.settle(msg.NakWithDelay(a.backoff(delivered)), "nak", jobID)
-		return false
-	}
-
-	if ack.Duplicate {
-		log.Info("nats: report already in the stream")
-	}
-
 	a.settle(msg.DoubleAck(ctx), "ack", jobID)
-	return true
 }
 
 // maxPayload is NATS_MAX_PAYLOAD or the server limit, minus headers.

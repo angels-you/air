@@ -1,0 +1,593 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "version": "1.0.0",
+  "title": "AIR result part (NATS_RESULT_*)",
+  "description": "One part of a report, published on the subject of its part as soon as the providers it is made of have ended. A job is answered only in parts: the complete part ends it. The data blocks are the blocks of schemas/result.json with the same name.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "job_id",
+    "id",
+    "uid",
+    "part",
+    "status",
+    "elapsed_ms",
+    "updated"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 2
+    },
+    "job_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "id": {
+      "description": "the track id of the job, echoed as is: an integer or a string; null when the job had none",
+      "type": [
+        "integer",
+        "string",
+        "null"
+      ]
+    },
+    "uid": {
+      "type": "integer"
+    },
+    "part": {
+      "enum": [
+        "base",
+        "fingerprint",
+        "tone",
+        "struct",
+        "lyrics",
+        "genres",
+        "mood",
+        "sum",
+        "similar",
+        "vectors",
+        "complete"
+      ]
+    },
+    "status": {
+      "description": "of the part: complete, partial (some providers of the part failed), failed (none answered and one failed, or the job failed), skipped (not asked for or no provider of the part ran); of the job in the complete part",
+      "enum": [
+        "complete",
+        "partial",
+        "failed",
+        "skipped",
+        "cancelled"
+      ]
+    },
+    "elapsed_ms": {
+      "description": "from the start of the job to this part",
+      "type": "integer",
+      "minimum": 0
+    },
+    "updated": {
+      "description": "unix seconds",
+      "type": "integer"
+    },
+    "providers": {
+      "description": "the providers of the part, as in the report",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "status",
+          "elapsed_ms"
+        ],
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "elapsed_ms": {
+            "type": "integer"
+          },
+          "reused": {
+            "type": "boolean"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "error": {
+            "type": "object",
+            "required": [
+              "code",
+              "message",
+              "retryable"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "retryable": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    },
+    "provenance": {
+      "description": "the source of the values of the part, as in the report",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "provider"
+        ],
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "model": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "errors": {
+      "description": "job level errors, of a failed job",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "retryable"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "retryable": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "object": {
+      "description": "instead of the data when the part is too large for a NATS message: the whole part is in the NATS Object Store",
+      "type": "object",
+      "required": [
+        "bucket",
+        "name",
+        "size",
+        "sha256"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "bucket": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "size": {
+          "type": "integer"
+        },
+        "sha256": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "anyOf": [
+    {
+      "description": "a large part: the head and the reference only",
+      "type": "object",
+      "required": [
+        "object"
+      ]
+    },
+    {
+      "description": "the file: format, loudness, quality",
+      "type": "object",
+      "required": [
+        "part",
+        "technical"
+      ],
+      "properties": {
+        "part": {
+          "const": "base"
+        },
+        "technical": {
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      }
+    },
+    {
+      "description": "which recording it is",
+      "type": "object",
+      "required": [
+        "part",
+        "fingerprints",
+        "recognition",
+        "metadata"
+      ],
+      "properties": {
+        "part": {
+          "const": "fingerprint"
+        },
+        "fingerprints": {
+          "type": "array"
+        },
+        "recognition": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "metadata": {
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      }
+    },
+    {
+      "description": "bpm, key, features, spectrum from the fast analyzers; no beat grid and no stems here",
+      "type": "object",
+      "required": [
+        "part",
+        "music"
+      ],
+      "properties": {
+        "part": {
+          "const": "tone"
+        },
+        "music": {
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      }
+    },
+    {
+      "description": "sections of the track and, when the structure analyzer measures one, its beat grid",
+      "type": "object",
+      "required": [
+        "part",
+        "structure"
+      ],
+      "properties": {
+        "part": {
+          "const": "struct"
+        },
+        "structure": {
+          "type": "array"
+        },
+        "time_signature": {
+          "type": "string"
+        },
+        "beats": {
+          "description": "seconds",
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "downbeats": {
+          "description": "seconds",
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    {
+      "description": "the vocals: the language and the words without the analysis of the summary, and the stems of the separation",
+      "type": "object",
+      "required": [
+        "part",
+        "lyrics"
+      ],
+      "properties": {
+        "part": {
+          "const": "lyrics"
+        },
+        "lyrics": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "stems": {
+          "type": "object"
+        }
+      }
+    },
+    {
+      "description": "genres of the summary",
+      "type": "object",
+      "required": [
+        "part",
+        "genres"
+      ],
+      "properties": {
+        "part": {
+          "const": "genres"
+        },
+        "genres": {
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      }
+    },
+    {
+      "description": "moods, emotions, activities",
+      "type": "object",
+      "required": [
+        "part",
+        "mood"
+      ],
+      "properties": {
+        "part": {
+          "const": "mood"
+        },
+        "mood": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "required": [
+            "moods",
+            "emotions",
+            "themes",
+            "activities",
+            "situations",
+            "seasons",
+            "time_of_day"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "moods": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
+            },
+            "emotions": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
+            },
+            "themes": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
+            },
+            "activities": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
+            },
+            "situations": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
+            },
+            "seasons": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
+            },
+            "time_of_day": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "descriptions of the summary, its analysis of the words, the prompt and model",
+      "type": "object",
+      "required": [
+        "part",
+        "summary",
+        "lyrics",
+        "report"
+      ],
+      "properties": {
+        "part": {
+          "const": "sum"
+        },
+        "summary": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "lyrics": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "report": {
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      }
+    },
+    {
+      "description": "similar artists and tracks",
+      "type": "object",
+      "required": [
+        "part",
+        "artists",
+        "tracks"
+      ],
+      "properties": {
+        "part": {
+          "const": "similar"
+        },
+        "artists": {
+          "type": "array"
+        },
+        "tracks": {
+          "type": "array"
+        }
+      }
+    },
+    {
+      "description": "embeddings of the audio; text embeddings are not published",
+      "type": "object",
+      "required": [
+        "part",
+        "embeddings"
+      ],
+      "properties": {
+        "part": {
+          "const": "vectors"
+        },
+        "embeddings": {
+          "type": "array"
+        }
+      }
+    },
+    {
+      "description": "the end of the job: the only final message, nothing follows it",
+      "type": "object",
+      "required": [
+        "part",
+        "profile",
+        "created",
+        "started",
+        "finished",
+        "parts",
+        "cost",
+        "usage",
+        "warnings"
+      ],
+      "properties": {
+        "part": {
+          "const": "complete"
+        },
+        "profile": {
+          "type": "string"
+        },
+        "created": {
+          "type": "integer"
+        },
+        "started": {
+          "type": "integer"
+        },
+        "finished": {
+          "type": "integer"
+        },
+        "parts": {
+          "description": "every data part of the job by name",
+          "type": "object",
+          "required": [
+            "base",
+            "fingerprint",
+            "tone",
+            "struct",
+            "lyrics",
+            "genres",
+            "mood",
+            "sum",
+            "similar",
+            "vectors"
+          ],
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "status"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "status": {
+                "enum": [
+                  "complete",
+                  "partial",
+                  "failed",
+                  "skipped"
+                ]
+              },
+              "providers": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "cost": {
+          "type": "object"
+        },
+        "usage": {
+          "type": "object"
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  ]
+}

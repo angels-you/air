@@ -71,7 +71,9 @@ func (a *Config) Defaults() {
 	a.TranscribeTimeout = 300 * time.Second
 	a.TranscribeVocals = true
 
-	a.EmbeddingsEnabled = true
+	// off: the report is published in parts and the vectors part holds the
+	// audio embeddings only, so text embeddings would be paid for nothing
+	a.EmbeddingsEnabled = false
 	a.EmbeddingsModel = "text-embedding-3-small"
 	a.EmbeddingsDimensions = 1536
 	a.EmbeddingsTimeout = 60 * time.Second

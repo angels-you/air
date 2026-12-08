@@ -5,7 +5,6 @@ import (
 	"errors"
 	"io"
 	"log/slog"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -23,6 +22,8 @@ type service struct {
 	mu   sync.Mutex
 	jobs []*models.Job
 	fn   func(j *models.Job) *models.Result
+
+	early []string // keys of the parts published before the report
 }
 
 func (a *service) Process(ctx context.Context, d *airnats.Delivery) *models.Result {
@@ -38,6 +39,12 @@ func (a *service) Process(ctx context.Context, d *airnats.Delivery) *models.Resu
 	if a.fn != nil {
 		r = a.fn(d.Job)
 	}
+
+	// like the pipeline: these parts go out while the job runs
+	for _, key := range a.early {
+		d.Part(r.Message(key))
+	}
+
 	return r
 }
 
@@ -66,8 +73,8 @@ func start(t *testing.T, s *service, mutate func(*config.NATS)) *client.Client {
 		close(done)
 	}()
 
-	// the subjects of the service: its defaults are not those of the client
-	c, err := client.New(ctx, client.Config{URL: cfg.URL, In: cfg.In, Out: cfg.Out, Progress: cfg.Progress})
+	// the subjects of the client are the defaults of the service
+	c, err := client.New(ctx, client.Config{URL: cfg.URL, Progress: cfg.Progress, Durable: "backend"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,44 +88,34 @@ func start(t *testing.T, s *service, mutate func(*config.NATS)) *client.Client {
 	return c
 }
 
-// collect reads reports in the background until n arrived.
-func collect(t *testing.T, c *client.Client, durable string, n int) func() []*models.Result {
+// collect reads the end of n jobs in the background.
+func collect(t *testing.T, c *client.Client, n int) func() []models.ResultComplete {
 	t.Helper()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	var mu sync.Mutex
-	var got []*models.Result
-	done := make(chan error, 1)
+	got := make(chan models.ResultComplete, n+4)
+	stop, err := c.SubscribeComplete(func(v models.ResultComplete) { got <- v })
+	if err != nil {
+		t.Fatal(err)
+	}
 
-	go func() {
-		done <- c.Results(ctx, durable, func(_ context.Context, r *models.Result) error {
-			mu.Lock()
-			defer mu.Unlock()
+	return func() []models.ResultComplete {
+		defer stop()
 
-			got = append(got, r)
-			if len(got) == n {
-				cancel()
+		var out []models.ResultComplete
+		for len(out) < n {
+			select {
+			case v := <-got:
+				out = append(out, v)
+			case <-time.After(15 * time.Second):
+				t.Fatalf("ends of jobs: %d of %d", len(out), n)
 			}
-			return nil
-		})
-	}()
-
-	return func() []*models.Result {
-		defer cancel()
-		if err := <-done; err != nil {
-			t.Fatal(err)
 		}
 
-		mu.Lock()
-		defer mu.Unlock()
-		if len(got) != n {
-			t.Fatalf("reports: %d of %d", len(got), n)
-		}
-		return got
+		return out
 	}
 }
 
-func TestSendResultsProgress(t *testing.T) {
+func TestSendCompleteProgress(t *testing.T) {
 	s := &service{}
 	c := start(t, s, nil)
 	ctx := context.Background()
@@ -135,7 +132,7 @@ func TestSendResultsProgress(t *testing.T) {
 	}
 	defer stop()
 
-	wait := collect(t, c, "backend", 2)
+	wait := collect(t, c, 2)
 
 	job := client.NewJob(12345, "https://storage.example.com/song.flac")
 	job.Artist = "TFNY"
@@ -149,20 +146,20 @@ func TestSendResultsProgress(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// the track ids come back in the reports
-	ids := map[int64]*models.Result{}
+	// the track ids come back at the end of the jobs
+	ids := map[any]models.ResultComplete{}
 	for _, r := range wait() {
 		ids[r.ID] = r
 	}
-	r := ids[12345]
-	if r == nil || ids[777] == nil || r.JobID != job.JobID || r.Status != models.StatusComplete || string(r.Meta) != `{"k":"v"}` {
-		t.Fatalf("reports = %+v", ids)
+	r, ok := ids[int64(12345)]
+	if _, other := ids[int64(777)]; !ok || !other || r.JobID != job.JobID || r.Status != models.StatusComplete || string(r.Meta) != `{"k":"v"}` {
+		t.Fatalf("ends = %+v", ids)
 	}
 
 	// the service got the job as the client built it
 	var got *models.Job
 	for _, j := range s.jobs {
-		if j.ID == 12345 {
+		if j.ID == int64(12345) {
 			got = j
 		}
 	}
@@ -172,11 +169,11 @@ func TestSendResultsProgress(t *testing.T) {
 
 	mu.Lock()
 	defer mu.Unlock()
-	seen := map[int64]bool{}
+	seen := map[any]bool{}
 	for _, p := range events {
 		seen[p.ID] = p.Progress == 50
 	}
-	if !seen[12345] || !seen[777] {
+	if !seen[int64(12345)] || !seen[int64(777)] {
 		t.Fatalf("progress = %+v", events)
 	}
 }
@@ -207,57 +204,4 @@ func TestSendDuplicate(t *testing.T) {
 	if err := c.Send(ctx, job); !errors.Is(err, client.ErrDuplicate) {
 		t.Fatalf("duplicate: %v", err)
 	}
-}
-
-func TestLargeReport(t *testing.T) {
-	big := strings.Repeat("x", 4000)
-	s := &service{fn: func(j *models.Job) *models.Result {
-		return &models.Result{SchemaVersion: models.SchemaVersion, JobID: j.JobID, ID: j.ID, Status: models.StatusComplete,
-			Warnings: []string{}, Metadata: map[string]any{"big": big}}
-	}}
-	c := start(t, s, func(n *config.NATS) { n.MaxPayload = 1500 })
-
-	wait := collect(t, c, "backend", 1)
-	if err := c.Send(context.Background(), client.NewJob(5, "https://storage.example.com/a.flac")); err != nil {
-		t.Fatal(err)
-	}
-
-	res := wait()[0]
-	if res.ID != 5 || res.Object == nil || res.Metadata["big"] != big {
-		t.Fatalf("the full report was not read from the object store: object=%+v metadata=%d", res.Object, len(res.Metadata))
-	}
-}
-
-func TestResultsRedelivery(t *testing.T) {
-	c := start(t, &service{}, nil)
-
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-
-	if err := c.Send(ctx, client.NewJob(9, "https://storage.example.com/a.flac")); err != nil {
-		t.Fatal(err)
-	}
-
-	// the first handling fails: the report comes again
-	calls := 0
-	read, stop := context.WithCancel(ctx)
-	err := c.Results(read, "backend", func(_ context.Context, r *models.Result) error {
-		calls++
-		if calls == 1 {
-			return errors.New("database is down")
-		}
-		stop()
-		return nil
-	})
-	if err != nil || calls != 2 {
-		t.Fatalf("calls = %d, err = %v", calls, err)
-	}
-
-	// acked: the same durable gets nothing more
-	again, stop2 := context.WithTimeout(ctx, time.Second)
-	defer stop2()
-	c.Results(again, "backend", func(_ context.Context, r *models.Result) error {
-		t.Errorf("redelivered %d", r.ID)
-		return nil
-	})
 }

@@ -59,8 +59,16 @@ type env struct {
 	m    *metrics.Metrics
 	nc   *natsgo.Conn
 	js   jetstream.JetStream
-	out  chan *models.Result
+	out  chan *models.ResultComplete // the end of every job
+	part chan sentPart
 	prog chan models.Progress
+}
+
+// sentPart is one message of a part subject.
+type sentPart struct {
+	subject string
+	data    []byte
+	head    models.PartHead
 }
 
 func start(t *testing.T, p Processor, mutate func(*config.NATS)) *env {
@@ -77,7 +85,7 @@ func start(t *testing.T, p Processor, mutate func(*config.NATS)) *env {
 		mutate(&cfg)
 	}
 
-	e := &env{url: cfg.URL, cfg: cfg, m: &metrics.Metrics{}, out: make(chan *models.Result, 20), prog: make(chan models.Progress, 20)}
+	e := &env{url: cfg.URL, cfg: cfg, m: &metrics.Metrics{}, out: make(chan *models.ResultComplete, 20), part: make(chan sentPart, 100), prog: make(chan models.Progress, 20)}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -95,15 +103,28 @@ func start(t *testing.T, p Processor, mutate func(*config.NATS)) *env {
 		e.prog <- p
 	})
 
-	// read the reports from the result stream
-	cons, err := e.js.OrderedConsumer(ctx, cfg.StreamOut, jetstream.OrderedConsumerConfig{})
+	// read the end of every job from the result stream
+	cons, err := e.js.OrderedConsumer(ctx, cfg.StreamOut, jetstream.OrderedConsumerConfig{FilterSubjects: []string{cfg.ResultComplete}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	cc, _ := cons.Consume(func(m jetstream.Msg) {
-		var r models.Result
+		var r models.ResultComplete
 		json.Unmarshal(m.Data(), &r)
+		r.ID = models.IDOf(m.Data())
 		e.out <- &r
+	})
+
+	// and the parts from their subjects, in the order of the stream
+	pcons, err := e.js.OrderedConsumer(ctx, cfg.StreamOut, jetstream.OrderedConsumerConfig{FilterSubjects: cfg.Results()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pc, _ := pcons.Consume(func(m jetstream.Msg) {
+		p := sentPart{subject: m.Subject(), data: m.Data()}
+		json.Unmarshal(m.Data(), &p.head)
+		p.head.ID = models.IDOf(m.Data())
+		e.part <- p
 	})
 
 	done := make(chan struct{})
@@ -114,6 +135,7 @@ func start(t *testing.T, p Processor, mutate func(*config.NATS)) *env {
 
 	t.Cleanup(func() {
 		cc.Stop()
+		pc.Stop()
 		cancel()
 		<-done
 		e.nc.Close()
@@ -129,7 +151,7 @@ func (e *env) send(t *testing.T, body string) {
 	}
 }
 
-func (e *env) next(t *testing.T) *models.Result {
+func (e *env) next(t *testing.T) *models.ResultComplete {
 	t.Helper()
 	select {
 	case r := <-e.out:
@@ -146,7 +168,7 @@ func TestFinalAndRepublish(t *testing.T) {
 
 	e.send(t, `{"job_id":"j1","id":7,"url":"https://x/a.flac"}`)
 	r := e.next(t)
-	if r.JobID != "j1" || r.Status != models.StatusComplete || r.ID != 7 {
+	if r.JobID != "j1" || r.Status != models.StatusComplete || r.ID != int64(7) {
 		t.Fatalf("%+v", r)
 	}
 
@@ -209,36 +231,14 @@ func TestInvalidAndUnreadable(t *testing.T) {
 	e := start(t, p, nil)
 
 	e.send(t, `not json`)
-	e.send(t, `{"job_id":"j3","id":"not a number"}`)
+	e.send(t, `{"job_id":"j3","id":"track-3","uid":"not a number"}`)
 
 	r := e.next(t)
-	if r.JobID != "j3" || r.Status != models.StatusFailed || len(r.Errors) != 1 || r.Errors[0].Code != models.CodeInvalidJob {
+	if r.JobID != "j3" || r.ID != "track-3" || r.Status != models.StatusFailed || len(r.Errors) != 1 || r.Errors[0].Code != models.CodeInvalidJob {
 		t.Fatalf("%+v", r)
 	}
 	if p.count("j3") != 0 {
 		t.Fatal("an invalid job must not be processed")
-	}
-}
-
-func TestLargeReportInObjectStore(t *testing.T) {
-	big := strings.Repeat("x", 4000)
-	p := &scripted{fn: func(d *Delivery, n int) *models.Result {
-		r := result(d, models.StatusComplete)
-		r.Summary = &models.Summary{SearchText: big}
-		return r
-	}}
-	e := start(t, p, func(c *config.NATS) { c.MaxPayload = 1500 })
-
-	e.send(t, `{"job_id":"j4"}`)
-	r := e.next(t)
-	if r.Object == nil || r.Summary != nil || r.Object.Size < 4000 {
-		t.Fatalf("%+v", r)
-	}
-
-	obj, _ := e.js.ObjectStore(context.Background(), e.cfg.ObjectBucket)
-	data, err := obj.GetBytes(context.Background(), r.Object.Name)
-	if err != nil || !strings.Contains(string(data), big) {
-		t.Fatalf("object: %v", err)
 	}
 }
 

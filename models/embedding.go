@@ -11,6 +11,11 @@ const (
 	EmbeddingSearch        = "search"
 )
 
+// Audio reports a vector of the audio itself, not of a text.
+func (a Embedding) Audio() bool {
+	return a.Type == EmbeddingAudio || a.Type == EmbeddingAudioSegments
+}
+
 // Embedding is one vector with everything needed to compare it only with
 // vectors of the same space.
 type Embedding struct {
