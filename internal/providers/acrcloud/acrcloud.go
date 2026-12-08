@@ -181,7 +181,7 @@ func (a *ACRCloud) Analyze(ctx context.Context, req *providers.Request) (*models
 		return r, nil
 	case 3001, 3014:
 		return nil, models.NewError(models.CodeInvalidCredentials, "acrcloud: "+providers.Cut(out.Status.Msg, 200), false, nil)
-	case 3003:
+	case 3003, 3015: // request count limit, requests per second limit
 		return nil, models.NewError(models.CodeRateLimited, "acrcloud: "+providers.Cut(out.Status.Msg, 200), false, nil)
 	default:
 		return nil, models.NewError(models.CodeProviderError, "acrcloud status "+strconv.Itoa(out.Status.Code)+": "+providers.Cut(out.Status.Msg, 200), false, nil)
