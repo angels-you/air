@@ -81,10 +81,10 @@ func (a *Config) defaults() {
 		a.Name = "air client"
 	}
 	if a.In == "" {
-		a.In = "music.report.in"
+		a.In = "ai.air.in"
 	}
 	if a.Out == "" {
-		a.Out = "music.report.out"
+		a.Out = "ai.air.out"
 	}
 	if a.StreamOut == "" {
 		a.StreamOut = "REPORTER_OUT"
