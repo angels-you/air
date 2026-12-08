@@ -67,7 +67,7 @@ func (a *ReccoBeats) Capabilities() []models.Capability {
 // Info: the response field names are not verified on a live answer.
 func (a *ReccoBeats) Info() providers.Info {
 	return providers.Info{
-		Kind: models.KindAPI, Stage: providers.StageAnalyze, After: []string{"allinone"},
+		Kind: models.KindAPI, Stage: providers.StageAnalyze, AfterAny: providers.StructureLocal,
 		SendsAudio: true, Verified: false, Timeout: a.cfg.Timeout,
 	}
 }
@@ -82,12 +82,7 @@ var features = []string{"acousticness", "danceability", "energy", "instrumentaln
 
 // Analyze uploads the clip.
 func (a *ReccoBeats) Analyze(ctx context.Context, req *providers.Request) (*models.ProviderResult, error) {
-	var structure []models.Section
-	if r := req.Results.Useful("allinone"); r != nil && r.Out != nil {
-		structure = r.Out.Structure
-	}
-
-	w := audio.Windows(req.Duration(), a.cfg.Window, 30, 1, structure)
+	w := audio.Windows(req.Duration(), a.cfg.Window, 30, 1, providers.Sections(req))
 	spec := audio.Spec{Codec: "mp3", Channels: 2, Bitrate: 128}
 	if len(w) > 0 && w[0].Label != audio.WindowFull {
 		spec.Start, spec.Duration = w[0].Start, w[0].End-w[0].Start

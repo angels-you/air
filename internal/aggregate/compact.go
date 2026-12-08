@@ -92,6 +92,16 @@ func Compact(job *models.Job, rep *Report, results map[string]*models.ProviderRe
 		}
 	}
 
+	// a language detected without the words (whisper in the language mode)
+	if l := rep.Lyrics; l != nil && l.Text == "" && l.Language != "" {
+		in["vocals_language_detected"] = map[string]any{
+			"language":    l.Language,
+			"probability": l.LanguageProb,
+			"provider":    l.Provider,
+			"source":      l.Source,
+		}
+	}
+
 	if len(rep.SimilarArtists) > 0 {
 		var list []map[string]any
 		for _, s := range rep.SimilarArtists {

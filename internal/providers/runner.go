@@ -172,8 +172,17 @@ func (a *Runner) stage(ctx context.Context, req *Request, stage Stage, list []*P
 			name := p.Provider.Name()
 			defer close(done[name])
 
-			// the dependencies of this stage that are planned
-			for _, dep := range p.Info.After {
+			// the dependencies of this stage that are planned, and the
+			// first planned one of the alternatives
+			deps := p.Info.After
+			for _, dep := range p.Info.AfterAny {
+				if _, ok := done[dep]; ok && dep != name {
+					deps = append(append([]string(nil), deps...), dep)
+					break
+				}
+			}
+
+			for _, dep := range deps {
 				ch, ok := done[dep]
 				if !ok || dep == name {
 					continue

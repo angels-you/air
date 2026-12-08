@@ -8,7 +8,7 @@
     },
     "local": {
       "description": "Local music analysis (every active local model) plus the OpenAI Summary. Local means local analysis, not zero external requests.",
-      "providers": ["ffmpeg", "chromaprint", "librosa", "clap", "demucs", "whisper", "allinone", "essentia", "musicnn", "mert", "muq", "panns", "basicpitch", "qwen_local", "openai_summary", "openai_embeddings"]
+      "providers": ["ffmpeg", "chromaprint", "librosa", "clap", "demucs", "whisper", "allinone", "songformer", "essentia", "musicnn", "mert", "muq", "panns", "basicpitch", "qwen_local", "openai_summary", "openai_embeddings"]
     },
     "basic": {
       "description": "FFmpeg, Librosa, Chromaprint, OpenAI Summary and OpenAI Embeddings.",
@@ -20,9 +20,9 @@
       "providers": ["clap", "openai_audio", "whisper", "reccobeats", "musicbrainz"]
     },
     "advanced": {
-      "description": "Standard plus Demucs, All-In-One, Gemini, Cyanite and the similar artist and track sources.",
+      "description": "Standard plus Demucs, All-In-One, SongFormer, Gemini, Cyanite and the similar artist and track sources.",
       "extends": "standard",
-      "providers": ["demucs", "allinone", "gemini", "cyanite", "lastfm", "musicatlas", "aims"]
+      "providers": ["demucs", "allinone", "songformer", "gemini", "cyanite", "lastfm", "musicatlas", "aims"]
     },
     "full": {
       "description": "Every enabled and allowed provider, within the budget.",

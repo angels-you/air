@@ -5,7 +5,7 @@ services:
       context: .
       dockerfile: Dockerfile
       args:
-        WHISPER_MODEL: ${WHISPER_MODEL:-small}
+        WHISPER_MODEL: ${WHISPER_MODEL:-base}
     init: true
     restart: unless-stopped
     ports:
@@ -20,6 +20,8 @@ services:
       WHISPER_MAX_SECONDS: ${WHISPER_MAX_SECONDS:-1800}
       WHISPER_DECODE_TIMEOUT: ${WHISPER_DECODE_TIMEOUT:-120}
       WHISPER_BEAM_SIZE: ${WHISPER_BEAM_SIZE:-5}
+      WHISPER_LANGUAGE_WINDOWS: ${WHISPER_LANGUAGE_WINDOWS:-3}
+      WHISPER_LANGUAGE_MIN_PROB: ${WHISPER_LANGUAGE_MIN_PROB:-0.5}
       WHISPER_VAD_FILTER: ${WHISPER_VAD_FILTER:-false}
       WHISPER_API_KEY: ${WHISPER_API_KEY:-}
       # onnxruntime (Silero VAD) ships a telemetry client in its Linux wheel

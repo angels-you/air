@@ -11,6 +11,7 @@ import (
 
 	"github.com/angels-you/air/internal/pricing"
 	"github.com/angels-you/air/models"
+	"github.com/angels-you/air/models/section"
 )
 
 func pf(v float64) *float64 { return &v }
@@ -223,6 +224,55 @@ func TestRunnerSoftDependency(t *testing.T) {
 	res := r.Run(context.Background(), request(), planOf(whisper, demucs), &pricing.Budget{}, Deadlines{}, nil)
 	if res.Get("demucs").Status != models.StatusFailed || res.Get("whisper").Status != models.StatusComplete {
 		t.Errorf("failed dependency: %+v %+v", res.Get("demucs"), res.Get("whisper"))
+	}
+}
+
+// TestRunnerAlternatives waits for the first planned alternative only:
+// the sections come from songformer and nobody waits for allinone.
+func TestRunnerAlternatives(t *testing.T) {
+	var fastDone, slowDone atomic.Bool
+	sections := func(name string, d time.Duration, flag *atomic.Bool) *fake {
+		return &fake{name: name, info: localInfo(), analyze: func(ctx context.Context, req *Request) (*models.ProviderResult, error) {
+			time.Sleep(d)
+			flag.Store(true)
+			r := &models.ProviderResult{Status: models.StatusComplete}
+			r.Ensure().Structure = []models.Section{{Start: 0, End: 10, Label: section.Type(name)}}
+			return r, nil
+		}}
+	}
+	songformer := sections("songformer", 60*time.Millisecond, &fastDone)
+	allinone := sections("allinone", 400*time.Millisecond, &slowDone)
+
+	info := localInfo()
+	info.AfterAny = StructureLocal
+	var from atomic.Value
+	var early atomic.Bool
+	clip := &fake{name: "clip", info: info, analyze: func(ctx context.Context, req *Request) (*models.ProviderResult, error) {
+		early.Store(!slowDone.Load())
+		if s := Sections(req); len(s) > 0 {
+			from.Store(string(s[0].Label))
+		}
+		return &models.ProviderResult{}, nil
+	}}
+
+	r := &Runner{ProviderConcurrency: 4}
+	r.Run(context.Background(), request(), planOf(clip, allinone, songformer), &pricing.Budget{}, Deadlines{}, nil)
+	if from.Load() != "songformer" || !fastDone.Load() || !early.Load() {
+		t.Errorf("sections from %v, songformer done %v, started before allinone ended %v", from.Load(), fastDone.Load(), early.Load())
+	}
+
+	// without songformer in the plan the next alternative is waited for
+	from, slowDone = atomic.Value{}, atomic.Bool{}
+	r.Run(context.Background(), request(), planOf(clip, allinone), &pricing.Budget{}, Deadlines{}, nil)
+	if from.Load() != "allinone" || early.Load() {
+		t.Errorf("sections from %v, started before allinone ended %v", from.Load(), early.Load())
+	}
+
+	// none planned: no wait and no sections
+	from = atomic.Value{}
+	r.Run(context.Background(), request(), planOf(clip), &pricing.Budget{}, Deadlines{}, nil)
+	if from.Load() != nil || Sections(nil) != nil {
+		t.Errorf("sections from %v", from.Load())
 	}
 }
 

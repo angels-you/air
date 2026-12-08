@@ -107,8 +107,8 @@ A music report needs the OpenAI summary. Three steps turn it on:
 | Image | Content |
 |---|---|
 | `angelsyou/air` | The Go service: a static binary on `scratch` with ffmpeg, ffprobe and fpcalc. The config, prompts and schemas are in `/etc/reporter/`. linux/amd64 and linux/arm64. |
-| `angelsyou/air-<name>` | One local model service each: `librosa`, `clap`, `demucs`, `whisper`, `essentia`, `allinone`, `musicnn`, `mert`, `muq`, `panns`, `basicpitch`. linux/amd64 and linux/arm64; Essentia linux/amd64 only. |
-| `angelsyou/air-<name>:<version>-gpu` | The CUDA build of `clap`, `demucs`, `whisper`, `allinone`, `mert`, `muq`, `panns`. linux/amd64. |
+| `angelsyou/air-<name>` | One local model service each: `librosa`, `clap`, `demucs`, `whisper`, `essentia`, `allinone`, `musicnn`, `mert`, `muq`, `panns`, `basicpitch`, `songformer`. linux/amd64 and linux/arm64; Essentia linux/amd64 only. |
+| `angelsyou/air-<name>:<version>-gpu` | The CUDA build of `clap`, `demucs`, `whisper`, `allinone`, `mert`, `muq`, `panns`, `songformer`. linux/amd64. |
 
 An image that contains model weights carries the licence of those weights, and several are non-commercial: read [LICENSES.md](LICENSES.md) before you use a model image.
 
@@ -188,8 +188,8 @@ cmd/deploy.sh local                    # this machine, without ssh
 `cmd/deploy.sh` is ignored by git, so the server and its keys stay local; [cmd/deploy.example](cmd/deploy.example) is the committed copy. The file is self-contained: it needs neither the repository nor any other file, only docker on the target (and ssh to it). It starts the model containers, stops the running air container (the jobs get 75 seconds to finish), pulls `angelsyou/air:<VERSION>`, starts it with `docker run` and prints the log, `/ready` and the containers.
 
 - **Keys.** Every external provider has its variables at the top. A provider with its key (or model, contact) set gets `<NAME>_ENABLED=true`; an empty one is off. Any other key of `cmd/.env.example` is one more `-e KEY='value'` line.
-- **Models.** `MODELS` lists the model services to run (default: all eleven, about 16 GB of memory) from `angelsyou/air-<name>:<MODELS_VERSION>`; the ones left out are switched off in air. A container that already runs the pulled image is left alone. The weights of essentia and muq are downloaded into their volumes before the first start.
-- **Ports.** The model services are published on the server from port 20000: librosa 20000, clap 20001, demucs 20002, whisper 20003, essentia 20004, allinone 20005, musicnn 20006, mert 20007, muq 20008, panns 20009, basicpitch 20010. `BIND` is the address (default `127.0.0.1`; `0.0.0.0` opens them to the network, and they have no password by default). air reaches them inside the docker network `air` by container name. Health and metrics of air are on `127.0.0.1:8080`; the check page on `PORT` when it is set (with `PASS`).
+- **Models.** `MODELS` lists the model services to run (default: eleven, about 16 GB of memory) from `angelsyou/air-<name>:<MODELS_VERSION>`; the ones left out are switched off in air. `songformer` is the twelfth and is not in the default list: add it to get the sections of a track without waiting for Demucs (the report takes `songformer` first when both run; on a CPU it is about as fast as `allinone`, on a GPU faster). A container that already runs the pulled image is left alone. The weights of essentia, muq and songformer are downloaded into their volumes before the first start.
+- **Ports.** The model services are published on the server from port 20000: librosa 20000, clap 20001, demucs 20002, whisper 20003, essentia 20004, allinone 20005, musicnn 20006, mert 20007, muq 20008, panns 20009, basicpitch 20010, songformer 20011. `BIND` is the address (default `127.0.0.1`; `0.0.0.0` opens them to the network, and they have no password by default). air reaches them inside the docker network `air` by container name. Health and metrics of air are on `127.0.0.1:8080`; the check page on `PORT` when it is set (with `PASS`).
 - **Budget.** The script sets `REPORT_STRICT_BUDGET=false` (`STRICT_BUDGET`), because the image ships no prices; set it to `true` when your image has them.
 
 ## Run
@@ -358,8 +358,8 @@ The blocks are independent:
 | `technical` | ffmpeg/ffprobe measurements: duration, codec, bit depth, LUFS, LRA, true and sample peak, RMS, clipping, DC offset, silence, stereo correlation, embedded metadata. GPT never touches them. |
 | `music` | Algorithmic values (BPM with candidates and half/double-time relation, key, Camelot, features, spectral, stems), each with its provider in `music.sources` |
 | `summary` | The OpenAI report: descriptions, genres, moods, vocals (acoustic only), production, activities, tags, uncertainties, contradictions, search text |
-| `lyrics` | The most reliable transcription, with alternatives kept. Never completed by GPT. |
-| `structure`, `highlights` | Sections from structure analysis |
+| `lyrics` | The most reliable transcription, with alternatives kept. Never completed by GPT. With Whisper in its default language mode: the language of the vocals only (`available: false`, no text). |
+| `structure`, `highlights` | Sections of the track (`start`, `end`, `label`) from the first structure provider that answered: `songformer`, `allinone`, `cyanite`. `label` is a section type of `models/section`: `intro`, `verse`, `pre`, `chorus`, `bridge`, `instrumental`, `solo`, `break`, `outro`, `silence`, `unknown`. Choruses are the highlights. |
 | `similar_artists`, `similar_tracks` | Each entry has a `method` (`audio_similarity`, `embedding_similarity`, `metadata_similarity`, `catalog_recommendation`, `style_inference`) and its `provider`. GPT suggestions are `style_inference` with `score: null`. |
 | `embeddings` | Vectors per space (`audio`, `audio_segments`, `description`, `lyrics`, `mood`, `search`) with model, dimensions, normalization and hashes. They are validated and never sent to GPT. |
 | `fingerprints`, `recognition` | Chromaprint; AudD and ACRCloud matches |
@@ -439,21 +439,21 @@ The budget is the smaller of `REPORT_MAX_COST` and `options.max_cost`; `0` means
 
 ## Local model services
 
-Each local model is its own HTTP service in `services/<name>/`: a Python server, a Dockerfile, a Go client, a command line tool and a README ([librosa](services/librosa/README.md), [clap](services/clap/README.md), [demucs](services/demucs/README.md), [whisper](services/whisper/README.md), [essentia](services/essentia/README.md), [allinone](services/allinone/README.md), [musicnn](services/musicnn/README.md), [mert](services/mert/README.md), [muq](services/muq/README.md), [panns](services/panns/README.md), [basicpitch](services/basicpitch/README.md)).
+Each local model is its own HTTP service in `services/<name>/`: a Python server, a Dockerfile, a Go client, a command line tool and a README ([librosa](services/librosa/README.md), [clap](services/clap/README.md), [demucs](services/demucs/README.md), [whisper](services/whisper/README.md), [essentia](services/essentia/README.md), [allinone](services/allinone/README.md), [musicnn](services/musicnn/README.md), [mert](services/mert/README.md), [muq](services/muq/README.md), [panns](services/panns/README.md), [basicpitch](services/basicpitch/README.md), [songformer](services/songformer/README.md)).
 
-The model services are optional. The Go service starts without them, and a service that does not answer makes its provider `unavailable`; it never fails the job. Each one loads its model once and keeps it in memory, so no interpreter or model starts per track. Weights are inside the images, except Essentia and MuQ, whose weights are downloaded once into a volume. Inference needs no internet. Enable a model in AIR with `<NAME>_ENABLED=true`; the default `<NAME>_URL` is `http://air-<name>:<port>`, the container name both the scripts and compose use.
+The model services are optional. The Go service starts without them, and a service that does not answer makes its provider `unavailable`; it never fails the job. Each one loads its model once and keeps it in memory, so no interpreter or model starts per track. Weights are inside the images, except Essentia, MuQ and SongFormer, whose weights are downloaded once into a volume. Inference needs no internet. Enable a model in AIR with `<NAME>_ENABLED=true`; the default `<NAME>_URL` is `http://air-<name>:<port>`, the container name both the scripts and compose use.
 
 ```bash
 cmd/services.sh build [name...]     # build the images (default: all), one at a time
-cmd/services.sh weights             # once: the Essentia and MuQ weights into their volumes
+cmd/services.sh weights             # once: the Essentia, MuQ and SongFormer weights into their volumes
 cmd/services.sh up [name...]        # start in the docker network air-dev
 cmd/services.sh status              # state and health of every service
 cmd/services.sh stop [name...]      # stop and remove
 ```
 
-`VERSION` selects the image tag (default `dev`). `PUBLISH=1` also publishes each service on `127.0.0.1:20000` … `20010` for the command line tools in `services/<name>/cmd`. The containers run read-only, as a non-root user, without capabilities and with a memory limit.
+`VERSION` selects the image tag (default `dev`). `PUBLISH=1` also publishes each service on `127.0.0.1:20000` … `20011` for the command line tools in `services/<name>/cmd`. The containers run read-only, as a non-root user, without capabilities and with a memory limit.
 
-All eleven together need about 9 GB of memory idle and up to 16 GB while working. A full local report of a five-minute track takes about 12 minutes on 6 CPU cores; Demucs and Whisper are the long ones. On a small machine start a subset.
+The first eleven together need about 9 GB of memory idle and up to 16 GB while working; SongFormer adds about 3.5 GB idle and 5 GB while working. A full local report of a five-minute track took about 12 minutes on 6 CPU cores with Whisper transcribing; Demucs and All-In-One are the long ones, and Whisper in its default language mode takes seconds. On a small machine start a subset.
 
 Several models have non-commercial weights or an AGPL licence. [LICENSES.md](LICENSES.md) has the table. AIR does not check licences: a model runs whenever it is enabled.
 
@@ -466,10 +466,10 @@ The model services have two builds. The CPU build is the default and runs anywhe
 | Build | `cmd/services.sh build` | `GPU=1 cmd/services.sh build` |
 | Start | `cmd/services.sh up` or `MODELS=1 cmd/run.sh` | `GPU=1 cmd/services.sh up` or `GPU=1 MODELS=1 cmd/run.sh` |
 | Compose | `docker compose --profile models up -d` | `docker compose -f docker-compose.yml -f docker-compose.gpu.yml --profile models up -d --build` |
-| Images | `angelsyou/air-<name>:<version>` | `angelsyou/air-<name>:<version>-gpu` for clap, demucs, whisper, allinone, mert, muq, panns; the CPU image for librosa, essentia, musicnn, basicpitch |
-| Whisper model | `small`, `int8` | `large-v3-turbo`, `float16` (`WHISPER_GPU_MODEL`, `WHISPER_GPU_COMPUTE_TYPE`) |
+| Images | `angelsyou/air-<name>:<version>` | `angelsyou/air-<name>:<version>-gpu` for clap, demucs, whisper, allinone, mert, muq, panns, songformer; the CPU image for librosa, essentia, musicnn, basicpitch |
+| Whisper model | `base`, `int8` (the language of the vocals; `small` or larger for lyrics) | `large-v3-turbo`, `float16` (`WHISPER_GPU_MODEL`, `WHISPER_GPU_COMPUTE_TYPE`) |
 
-The GPU images use torch 2.7.1 built for CUDA 12.8 (Whisper: the CUDA 12.8 + cuDNN 9 base image). These are the first builds that support the RTX 50 and RTX PRO Blackwell cards; they also run on older cards. In GPU mode set `<NAME>_DEVICE=cuda` for these seven providers in the environment of `air` (`cmd/run.sh` does it with `GPU=1`): they then queue under `GPU_CONCURRENCY` instead of `CPU_CONCURRENCY`.
+The GPU images use torch 2.7.1 built for CUDA 12.8 (Whisper: the CUDA 12.8 + cuDNN 9 base image). These are the first builds that support the RTX 50 and RTX PRO Blackwell cards; they also run on older cards. In GPU mode set `<NAME>_DEVICE=cuda` for these eight providers in the environment of `air` (`cmd/run.sh` does it with `GPU=1`): they then queue under `GPU_CONCURRENCY` instead of `CPU_CONCURRENCY`.
 
 The host needs the NVIDIA driver (570 or newer for Blackwell) and the NVIDIA Container Toolkit. On Ubuntu 24.04:
 

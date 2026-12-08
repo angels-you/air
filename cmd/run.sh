@@ -97,7 +97,7 @@ if [ -n "${MODELS:-}" ]; then
   # file wins); MODELS="librosa clap whisper": exactly these
   if [ "$MODELS" = "1" ]; then
     MODELS=""
-    for n in librosa clap demucs whisper essentia allinone musicnn mert muq panns basicpitch; do
+    for n in librosa clap demucs whisper essentia allinone musicnn mert muq panns basicpitch songformer; do
       key="$(echo "$n" | tr '[:lower:]' '[:upper:]')_ENABLED"
       v=$(cat "$ENV_TMP/env.common" "$ENV_TMP/env.providers" "$ENV_TMP/env" 2>/dev/null | grep "^$key=" | tail -1 | cut -d= -f2 || true)
       [ "$v" = "true" ] && MODELS="$MODELS $n"
@@ -117,7 +117,7 @@ fi
 # GPU=1: the GPU services are started by cmd/services.sh; air is told
 # their device so that they queue under GPU_CONCURRENCY
 if [ -n "${GPU:-}" ]; then
-  for n in CLAP DEMUCS WHISPER ALLINONE MERT MUQ PANNS; do
+  for n in CLAP DEMUCS WHISPER ALLINONE MERT MUQ PANNS SONGFORMER; do
     ENV_ARGS+=(-e "${n}_DEVICE=cuda")
   done
 fi

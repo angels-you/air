@@ -1,5 +1,6 @@
 // Package whisper is the client of the whisper service (services/whisper):
-// lyrics transcription of one audio file with faster-whisper.
+// the language of the vocals of one audio file, or its lyrics, with
+// faster-whisper.
 package whisper
 
 import (
@@ -109,6 +110,37 @@ type Result struct {
 	Segments []Segment `json:"segments"`
 	Dropped  []Dropped `json:"dropped"`
 	Warnings []string  `json:"warnings"`
+
+	ProcessingMS int64 `json:"processing_ms"`
+}
+
+// Window is one 30 s window the language was detected in.
+type Window struct {
+	Start       float64 `json:"start"`       // seconds
+	End         float64 `json:"end"`         // seconds
+	Language    string  `json:"language"`    // the best candidate of this window
+	Probability float64 `json:"probability"` // its probability
+}
+
+// Language is the answer of POST /v1/language: the language of the
+// vocals from a few windows, without a transcription. Whisper names a
+// language for any sound: Available is false when the detection is not
+// confident, and it does not prove there is a voice when it is true.
+type Language struct {
+	Model       string `json:"model"`
+	Version     string `json:"version"`
+	Device      string `json:"device"`
+	ComputeType string `json:"compute_type"`
+
+	Available           bool           `json:"available"`            // a language was detected with confidence
+	Language            *string        `json:"language"`             // null when not available
+	LanguageProbability *float64       `json:"language_probability"` // mean over the windows; null when not available
+	Languages           []LanguageProb `json:"languages"`            // best candidates, kept even when not available
+	Windows             []Window       `json:"windows"`              // the windows that were listened to
+
+	Duration      float64  `json:"duration"`       // seconds of the input
+	SignalSeconds *float64 `json:"signal_seconds"` // seconds above the energy gate, null when all of it
+	Warnings      []string `json:"warnings"`
 
 	ProcessingMS int64 `json:"processing_ms"`
 }
@@ -247,19 +279,67 @@ func (c *Client) Transcribe(ctx context.Context, audio io.Reader, size int64, op
 
 // TranscribeFile sends a file.
 func (c *Client) TranscribeFile(ctx context.Context, path string, opts Options) (*Result, error) {
-	f, err := os.Open(path)
+	f, size, err := open(path)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
 
-	info, err := f.Stat()
+	return c.Transcribe(ctx, f, size, opts)
+}
+
+// Language detects the language of audio from a reader without
+// transcribing it; size -1 means unknown. windows is how many 30 s
+// windows to listen to, 0: the default of the service. The caller owns
+// the reader.
+func (c *Client) Language(ctx context.Context, audio io.Reader, size int64, windows int) (*Language, error) {
+	if audio == nil {
+		return nil, errors.New("whisper: nil audio reader")
+	}
+	if windows < 0 || windows > 12 {
+		return nil, errors.New("whisper: windows must be 0..12")
+	}
+
+	path := "/v1/language"
+	if windows != 0 {
+		path += "?segments=" + strconv.Itoa(windows)
+	}
+
+	var out Language
+	if err := c.request(ctx, http.MethodPost, path, struct{ io.Reader }{audio}, size, &out); err != nil {
+		return nil, err
+	}
+
+	return &out, nil
+}
+
+// LanguageFile sends a file.
+func (c *Client) LanguageFile(ctx context.Context, path string, windows int) (*Language, error) {
+	f, size, err := open(path)
 	if err != nil {
 		return nil, err
 	}
-	if !info.Mode().IsRegular() || info.Size() == 0 {
-		return nil, errors.New("whisper: expected a nonempty regular file")
+	defer f.Close()
+
+	return c.Language(ctx, f, size, windows)
+}
+
+// open is a nonempty regular file and its size.
+func open(path string) (*os.File, int64, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, 0, err
 	}
 
-	return c.Transcribe(ctx, f, info.Size(), opts)
+	info, err := f.Stat()
+	if err != nil {
+		f.Close()
+		return nil, 0, err
+	}
+	if !info.Mode().IsRegular() || info.Size() == 0 {
+		f.Close()
+		return nil, 0, errors.New("whisper: expected a nonempty regular file")
+	}
+
+	return f, info.Size(), nil
 }

@@ -3,7 +3,7 @@
 #   docker compose up -d nats air
 #   docker compose --profile models up -d                      with every local model service
 #   docker compose --profile models up -d air-librosa air-clap  with some of them
-#   docker compose --profile weights run --rm essentia-weights  once: the essentia weights (muq-weights: muq)
+#   docker compose --profile weights run --rm essentia-weights  once: the essentia weights (muq-weights: muq, songformer-weights: songformer)
 #
 # air runs without the model services: their models are then reported unavailable.
 # Settings: cmd/.env, with cmd/.env.common and cmd/.env.providers when they exist
@@ -66,8 +66,8 @@ services:
 
   # --- local model services: one container per model (services/<name>) ---
   # Reached by air on the compose network as http://air-<name>:<port>, the
-  # defaults of <NAME>_URL. Weights are inside the images, except essentia
-  # and muq (volumes, see the weights profile). Start only what you enable:
+  # defaults of <NAME>_URL. Weights are inside the images, except essentia,
+  # muq and songformer (volumes, see the weights profile). Start only what you enable:
   #   docker compose --profile models up -d air-librosa air-clap air-whisper
 
   air-librosa:
@@ -279,6 +279,25 @@ services:
         limits:
           memory: 3g
 
+  air-songformer:
+    profiles: ["models"]
+    image: angelsyou/air-songformer:${AIR_SERVICES_VERSION:-latest}
+    build: services/songformer
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:size=1g,mode=1777
+    volumes:
+      - songformer-models:/models/songformer:ro
+    deploy:
+      resources:
+        limits:
+          memory: 8g
+
   # one-off weight downloads: docker compose --profile weights run --rm essentia-weights
   essentia-weights:
     profiles: ["weights"]
@@ -300,9 +319,20 @@ services:
     volumes:
       - muq-models:/models/muq
 
+  songformer-weights:
+    profiles: ["weights"]
+    image: angelsyou/air-songformer:${AIR_SERVICES_VERSION:-latest}
+    command: ["python", "-m", "app.download"]
+    environment:
+      HF_HUB_OFFLINE: "0"
+      HF_HOME: /tmp/hf
+    volumes:
+      - songformer-models:/models/songformer
+
 volumes:
   nats-data:
   reporter-tmp:
   demucs-work:
   essentia-models:
   muq-models:
+  songformer-models:

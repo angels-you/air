@@ -291,6 +291,17 @@ func TestStructureRecognitionMetadata(t *testing.T) {
 		t.Errorf("analyzed = %+v", rep.Analyzed)
 	}
 
+	// songformer outranks allinone for the sections; the beats stay with allinone
+	results["songformer"] = ok("songformer", nil, &models.Outputs{Structure: []models.Section{{Start: 0, End: 12, Label: "intro"}, {Start: 12, End: 30, Label: "verse"}, {Start: 30, End: 40, Label: "chorus"}}})
+	rep = Build(&models.Job{}, results, nil, all())
+	if len(rep.Structure) != 3 || rep.Structure[0].Provider != "songformer" || len(rep.Highlights) != 1 || rep.Highlights[0].Start != 30 {
+		t.Errorf("songformer first: %+v highlights %+v", rep.Structure, rep.Highlights)
+	}
+	if rep.Provenance["music.beats"].Provider != "allinone" || len(rep.Music.Beats) != 2 {
+		t.Error("beats with songformer")
+	}
+	delete(results, "songformer")
+
 	o := all()
 	o.WantStructure = false
 	if r := Build(&models.Job{}, results, nil, o); len(r.Structure) != 0 || r.Structure == nil {
@@ -347,6 +358,49 @@ func TestCompactExcludes(t *testing.T) {
 		if !strings.Contains(s, good) {
 			t.Errorf("Compact lacks %q", good)
 		}
+	}
+}
+
+// TestLyricsLanguageOnly keeps a language detected without the words.
+func TestLyricsLanguageOnly(t *testing.T) {
+	results := map[string]*models.ProviderResult{
+		"whisper": ok("whisper", nil, &models.Outputs{Lyrics: &models.Lyrics{Language: "ru", LanguageProb: f(0.73), Source: "original", Model: "base"}}),
+		"gemini":  ok("gemini", nil, &models.Outputs{Lyrics: &models.Lyrics{Text: " "}}),
+	}
+
+	rep := Build(&models.Job{}, results, nil, all())
+
+	l := rep.Lyrics
+	if l == nil || l.Available || l.Text != "" || l.Language != "ru" || len(l.Languages) != 1 || l.Languages[0] != "ru" || l.Provider != "whisper" || l.Segments == nil {
+		t.Fatalf("lyrics = %+v", l)
+	}
+	if p := rep.Provenance["lyrics.language"]; p.Provider != "whisper" || p.Method != "language_detection" {
+		t.Errorf("provenance = %+v", rep.Provenance)
+	}
+	if _, ok := rep.Provenance["lyrics.text"]; ok {
+		t.Error("no text: no provenance of it")
+	}
+
+	// the summary learns the language, never as lyrics
+	in := Compact(&models.Job{}, rep, nil)
+	d, _ := in["vocals_language_detected"].(map[string]any)
+	if d["language"] != "ru" || d["provider"] != "whisper" || in["lyrics_untrusted"] != nil {
+		t.Errorf("summary input: %v", in)
+	}
+
+	// a transcription wins over a bare language
+	results["openai_transcribe"] = ok("openai_transcribe", nil, &models.Outputs{Lyrics: &models.Lyrics{Text: "la la", Language: "en"}})
+	rep = Build(&models.Job{}, results, nil, all())
+	if !rep.Lyrics.Available || rep.Lyrics.Provider != "openai_transcribe" || rep.Lyrics.Language != "en" {
+		t.Errorf("text first = %+v", rep.Lyrics)
+	}
+	if Compact(&models.Job{}, rep, nil)["vocals_language_detected"] != nil {
+		t.Error("lyrics present: the language goes with them")
+	}
+
+	// nothing detected: no lyrics block
+	if rep = Build(&models.Job{}, map[string]*models.ProviderResult{"whisper": ok("whisper", nil, &models.Outputs{})}, nil, all()); rep.Lyrics != nil {
+		t.Errorf("no language = %+v", rep.Lyrics)
 	}
 }
 

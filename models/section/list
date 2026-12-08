@@ -1,0 +1,14 @@
+package section
+
+//type=string name=Type
+intro         //iota=1 // Opening section
+verse         // Main lyrical section
+bridge        // Contrasting musical section
+chorus        // Main recurring section
+pre    		  // Transition from verse to chorus
+outro         // Closing section
+instrumental  // Instrumental passage
+solo          // Featured solo performance
+break         // Musical break
+silence       // Silent section
+unknown       // Unidentified section

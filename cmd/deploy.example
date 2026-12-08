@@ -73,7 +73,10 @@ TRACKTAG_KEY=
 
 # --- the model services: one container each ---------------------------------------
 # the ones to run; empty: none. All eleven need about 16 GB of memory while
-# working. essentia runs on linux/amd64 only.
+# working. essentia runs on linux/amd64 only. songformer is the twelfth, not
+# in the list: it finds the sections of a track without waiting for demucs and
+# needs 5 GB more (the report takes its sections first; allinone still gives the
+# beats). On a CPU it is not faster than allinone; on a GPU it is.
 MODELS="librosa clap demucs whisper essentia allinone musicnn mert muq panns basicpitch"
 # the address their ports (20000 ...) are published on; 0.0.0.0 opens them to the network
 BIND=127.0.0.1
@@ -93,10 +96,11 @@ model() {
     muq)        echo "20008 8090 8g -v air-muq-models:/models/muq:ro --tmpfs /tmp:size=1g,mode=1777" ;;
     panns)      echo "20009 8080 4g -e PANNS_DEVICE=cpu -e PANNS_THREADS=4 -e PANNS_MAX_UPLOAD_MB=256 -e PANNS_MAX_AUDIO_SECONDS=1800 -e PANNS_WINDOW_SECONDS=10 -e PANNS_DECODE_TIMEOUT=120 -e PANNS_QUEUE_TIMEOUT=120 -e PANNS_UPLOAD_TIMEOUT=60 --tmpfs /tmp:size=512m,mode=1777" ;;
     basicpitch) echo "20010 8080 3g -e ORT_DISABLE_TELEMETRY=1 --tmpfs /tmp:size=1g,mode=1777" ;;
+    songformer) echo "20011 8080 8g -v air-songformer-models:/models/songformer:ro --tmpfs /tmp:size=1g,mode=1777" ;;
     *)          echo "no model $1" >&2; exit 1 ;;
   esac
 }
-ALL="librosa clap demucs whisper essentia allinone musicnn mert muq panns basicpitch"
+ALL="librosa clap demucs whisper essentia allinone musicnn mert muq panns basicpitch songformer"
 
 # ------------------------------------------------------------------------------------
 IP=${1:-$IP}
@@ -114,7 +118,7 @@ on() { if [ -n "$1" ]; then echo true; else echo false; fi; }
 
 # the model containers and their settings in air. A container that runs the
 # pulled image on its port already is left alone, unless docker reports it
-# unhealthy. essentia and muq keep their weights in a volume, filled before
+# unhealthy. essentia, muq and songformer keep their weights in a volume, filled before
 # the start: a model whose weights did not download is not started, and the
 # next run tries again.
 START=""
@@ -137,6 +141,7 @@ for n in $ALL; do
   case "$n" in
     essentia) fill="docker run --rm --platform linux/amd64 -v air-essentia-models:/models -e ESSENTIA_MODELS_DIR=/models/essentia --entrypoint python $img download.py" ;;
     muq)      fill="docker run --rm -v air-muq-models:/models/muq -e HF_HUB_OFFLINE=0 -e HF_HOME=/tmp/hf $img python -m app.download" ;;
+    songformer) fill="docker run --rm -v air-songformer-models:/models/songformer -e HF_HUB_OFFLINE=0 -e HF_HOME=/tmp/hf $img python -m app.download" ;;
   esac
 
   START="$START

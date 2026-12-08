@@ -1,18 +1,70 @@
 # Whisper service
 
-Текст песни (lyrics) одного трека: [faster-whisper](https://github.com/SYSTRAN/faster-whisper)
-(веса OpenAI Whisper в формате CTranslate2) за HTTP. Один контейнер — одна
-модель в памяти. AIR вызывает сервис через адаптер
-`internal/providers/local/whisper.go` и Go-клиент `services/whisper/client`.
+Язык вокала или текст песни (lyrics) одного трека:
+[faster-whisper](https://github.com/SYSTRAN/faster-whisper) (веса OpenAI Whisper
+в формате CTranslate2) за HTTP. Один контейнер — одна модель в памяти. AIR
+вызывает сервис через адаптер `internal/providers/local/whisper.go` и
+Go-клиент `services/whisper/client`.
+
+У сервиса два вызова:
+
+- `POST /v1/language` — только язык вокала по нескольким окнам по 30 с, без
+  распознавания текста: секунды вместо десятков секунд. Режим AIR по
+  умолчанию (`WHISPER_MODE=language`).
+- `POST /v1/transcribe` — полный текст с таймкодами строк и слов
+  (`WHISPER_MODE=transcribe`).
 
 Сервис ничего не дописывает: сегменты, похожие на галлюцинации, выбрасываются
 и перечисляются в `dropped`; на инструментальном треке ответ —
 `available=false`, пустой текст, `language=null`.
 
-## Что возвращает
+Тело обоих запросов — байты аудио (не multipart). AIR шлёт WAV 16 кГц моно:
+vocals stem от demucs, если он есть, иначе исходный микс.
 
-`POST /v1/transcribe` — тело запроса: байты аудио (не multipart). AIR шлёт WAV
-16 кГц моно: vocals stem от demucs, если он есть, иначе исходный микс.
+## Язык без распознавания
+
+`POST /v1/language` декодирует файл, берёт до `segments` самых громких окон по
+30 с со всего трека (по умолчанию `WHISPER_LANGUAGE_WINDOWS=3`, запрос —
+`?segments=1..12`), в каждом спрашивает у Whisper вероятности языков и
+усредняет их. Текст не декодируется вообще.
+
+| Поле | Смысл |
+|---|---|
+| `available` | язык определён уверенно: средняя вероятность ≥ `WHISPER_LANGUAGE_MIN_PROB` (0.5) |
+| `language`, `language_probability` | язык и средняя вероятность по окнам; null, если `available=false` |
+| `languages` | 5 лучших кандидатов (усреднённые вероятности); есть и при `available=false` |
+| `windows[]` | прослушанные окна: `start`, `end` (секунды), лучший язык окна и его вероятность |
+| `duration`, `signal_seconds` | длительность входа; секунды громче энергетического порога (null, если сигнал есть везде) |
+| `warnings` | `the language detection is not confident`, `the audio is silent`, `no signal above the energy gate`, модель только английская |
+| `model`, `version`, `device`, `compute_type`, `processing_ms` | чем и за сколько посчитано |
+
+Окна тише `WHISPER_ENERGY_GATE_DB` не слушаются: в vocals stem это паузы между
+фразами. Тишина и файл без сигнала дают `available=false` без обращения к
+модели.
+
+**Whisper называет язык для любого звука.** Язык музыки без голоса ничего не
+значит, поэтому сервис не заявляет язык, когда ответ размазан: на
+инструментальном треке средняя вероятность лучшего кандидата была 0.30–0.35
+(`en`, дальше `ro`, `jw`, `km`), на пяти треках с вокалом — 0.60–0.89. Порог
+0.5 подобран по этим шести трекам и не калиброван; `available=true` не
+доказывает, что в треке есть голос. Меры «есть ли голос» у Whisper на музыке не
+работают, проверено на тех же окнах: `no_speech_prob` на окнах с пением
+0.11–0.91, на инструментале 0.54–0.92, а Silero VAD на окнах с русским
+вокалом нашёл 0 с речи. В ответе их нет.
+
+AIR поэтому не запускает определение языка, когда другой анализатор не слышит
+голоса: demucs не нашёл вокала (`vocals_detected=false`) или, если demucs не
+запускался, классификатор voice/instrumental из essentia дал `instrumental` ≥
+`WHISPER_INSTRUMENTAL_SKIP` (0.9; на инструментале было 0.96, на треках с
+вокалом 0.15–0.37) при доле голоса не больше 5 %. Статус провайдера тогда
+`skipped`, код `no_vocals`.
+
+В отчёте AIR язык попадает в `lyrics`: `available=false`, пустой `text`,
+`language`, `languages`, `language_probability`. Слов нет — и не заявляются.
+
+## Что возвращает распознавание
+
+`POST /v1/transcribe`:
 
 | Поле | Смысл |
 |---|---|
@@ -104,7 +156,8 @@ docker compose up -d --build        # веса скачиваются при с�
 curl http://127.0.0.1:8080/readyz
 ```
 
-Веса запекаются в образ (`--build-arg WHISPER_MODEL=small`), контейнер работает
+Веса запекаются в образ: по умолчанию `base` — модель режима языка; для текста
+песен образ собирают с `--build-arg WHISPER_MODEL=small` или `large-v3-turbo`. Контейнер работает
 офлайн (`HF_HUB_OFFLINE=1`, `WHISPER_OFFLINE=true`), файловая система только
 для чтения, загрузки лежат в tmpfs `/tmp` и удаляются после ответа. Другая
 модель — пересборка с другим `WHISPER_MODEL`; либо смонтировать каталог с
@@ -119,7 +172,7 @@ telemetry device ID». onnxruntime импортируется только пр�
 
 ```sh
 python3.11 -m venv venv && venv/bin/pip install -r requirements.txt
-HF_HOME=/path/to/models WHISPER_MODEL=small venv/bin/uvicorn app.main:app --port 8080
+HF_HOME=/path/to/models WHISPER_MODEL=base venv/bin/uvicorn app.main:app --port 8080
 ```
 
 GPU (NVIDIA, linux/amd64, CUDA 12 + cuDNN 9):
@@ -130,14 +183,15 @@ GPU-образ не собирался и не запускался.
 
 ```sh
 go run ./services/whisper/cmd/whisper -url http://127.0.0.1:8080 -ready
-go run ./services/whisper/cmd/whisper -url http://127.0.0.1:8080 -file track_16k_mono.wav
+go run ./services/whisper/cmd/whisper -url http://127.0.0.1:8080 -file track_16k_mono.wav -detect   # только язык
+go run ./services/whisper/cmd/whisper -url http://127.0.0.1:8080 -file track_16k_mono.wav           # текст
 ```
 
 ## Конфигурация
 
 | Ключ | По умолчанию | Смысл |
 |---|---|---|
-| `WHISPER_MODEL` | `small` | имя модели faster-whisper или каталог с моделью |
+| `WHISPER_MODEL` | `base` | имя модели faster-whisper или каталог с моделью; в образ запечена одна |
 | `WHISPER_DEVICE` | `cpu` | `cpu`, `cuda` |
 | `WHISPER_COMPUTE_TYPE` | `int8` | `int8`, `float16` (GPU), `int8_float16` … |
 | `WHISPER_CPU_THREADS` | 4 | потоки одного запроса |
@@ -148,12 +202,66 @@ go run ./services/whisper/cmd/whisper -url http://127.0.0.1:8080 -file track_16k
 | `WHISPER_VAD_FILTER` | false | Silero VAD перед распознаванием |
 | `WHISPER_ENERGY_GATE_DB` | −50 | порог сигнала, dBFS |
 | `WHISPER_TEMPERATURES` / `WHISPER_MAX_NEW_TOKENS` | `0,0.2,0.4,0.6,0.8,1.0` / 192 | повторные попытки декодера и лимит токенов на окно |
-| `WHISPER_LANGUAGE_SEGMENTS` | 6 | сколько окон по 30 с слушать для детекции языка |
+| `WHISPER_LANGUAGE_SEGMENTS` | 6 | сколько окон по 30 с слушать для детекции языка перед распознаванием |
+| `WHISPER_LANGUAGE_WINDOWS` | 3 | сколько окон слушает `/v1/language` |
+| `WHISPER_LANGUAGE_MIN_PROB` | 0.5 | средняя вероятность, ниже которой `/v1/language` язык не заявляет |
 | `WHISPER_GUARD_LOGPROB`, `_COMPRESSION`, `_WORD_PROB`, `_REPEAT`, `_LETTERS_PER_SECOND`, `_ISOLATED_GAP`, `_ISOLATED_WORDS`, `_ISOLATED_PROB`, `_SPARSE_WORDS`, `_SPARSE_SHARE` | −1.0, 3.0, 0.3, 8, 35, 5, 6, 0.6, 12, 0.05 | пороги фильтров |
 | `WHISPER_OFFLINE` | false (в образе true) | не ходить в Hugging Face |
 | `WHISPER_API_KEY` | пусто | Bearer-токен, если задан |
 
+Ключи адаптера AIR (читает AIR, не контейнер):
+
+| Ключ | По умолчанию | Смысл |
+|---|---|---|
+| `WHISPER_MODE` | `language` | `language` — только язык вокала; `transcribe` — полный текст. Неизвестное значение работает как `language` с предупреждением в результате |
+| `WHISPER_LANGUAGE_WINDOWS` | 0 | сколько окон просить у сервиса в режиме `language`; 0 — по умолчанию сервиса |
+| `WHISPER_INSTRUMENTAL_SKIP` | 0.9 | `instrumentalness` из essentia, с которого язык не определяется (если demucs не запускался); 0 — не пропускать |
+| `WHISPER_VOCALS_ONLY` | true | слать vocals stem от demucs, если он есть |
+| `WHISPER_LANGUAGE` | пусто | только для `transcribe`: язык, который не надо определять |
+
 ## Измерения
+
+### Только язык (`/v1/language`)
+
+Нативно на Apple Silicon (arm64, 4 потока, int8), три окна по 30 с, те же
+шесть треков `tests/music` (195–338 с, полные миксы). Время — весь запрос:
+декодирование ffmpeg, выбор окон, модель.
+
+| Модель | Время на трек | Четыре англоязычных трека | Русский трек | Инструментал |
+|---|---|---|---|---|
+| `tiny` | 0.9–1.1 с | en 0.64–0.85 | **не определён**: окна en 0.52, ru 0.54, ru 0.73, среднее ru 0.44 | не определён (en 0.30) |
+| `base` | 1.1–1.5 с | en 0.60–0.89 | ru 0.73 (окна 0.62, 0.81, 0.77) | не определён (en 0.35) |
+| `small` | 2.9–3.7 с | en 0.62–0.84 | ru 0.84 (окна 0.75, 0.85, 0.93) | не определён (en 0.31) |
+
+Полное распознавание `small` на тех же треках в тот же час — 25–71 с на
+трек: только язык на `small` в 8–24 раза быстрее, на `base` — в 17–47 раз.
+
+В Docker (linux/arm64, Docker Desktop, 6 CPU, образ этой сборки) язык и
+вероятности те же с точностью до сотых, время другое:
+
+| Модель | Язык, время на трек | Распознавание тех же треков |
+|---|---|---|
+| `base` | 2.9–4.6 с | не измерялось |
+| `small` | 9.3–12.2 с | 135 с (трек 197 с) и 171 с (русский, 338 с) против 9.4 с на язык |
+
+Vocals stem от demucs (русский трек, 44.1 кГц стерео) в Docker: `base` —
+ru 0.86 за 5.1 с, `small` — ru 0.86 за 11.3 с; на миксе того же трека 0.73 и
+0.84. Stem даёт уверенность выше, но ждать ради него разделения незачем:
+разделение этого трека в Docker заняло 13 минут.
+
+- `base` — рекомендуемая модель для режима языка: язык верный на всех пяти
+  треках с вокалом, в 2–2.5 раза быстрее `small`. `tiny` почти не быстрее
+  `base` (время съедают ffmpeg и выбор окон), а русский трек пропустил.
+- Запас у порога 0.5 небольшой. Нижняя граница у вокала — 0.60: третье по
+  громкости окно трека с мужским вокалом оказалось без голоса (en 0.20) и
+  утянуло среднее. Верхняя у инструментала — 0.35, при этом одно его окно
+  дало en 0.58. Шесть треков — не калибровка.
+- Полное распознавание на `base` не проверялось: уже `small` ошибается в
+  словах на пении (см. ниже), модель меньше лучше не станет. Одна модель в
+  контейнере — либо язык на `base`, либо текст на `small`/`large-v3-turbo`
+  (язык они определяют тоже, но медленнее).
+
+### Распознавание (`/v1/transcribe`)
 
 Нативно на Apple Silicon (arm64, 4 потока, int8), машина была занята другими
 задачами, поэтому время — диапазон по нескольким прогонам. Шесть треков
@@ -190,12 +298,15 @@ int8 без Apple Accelerate. Текст отличается в деталях 
 ## Проверки
 
 ```sh
-go test ./services/whisper/... ./internal/providers/local/ -run 'Whisper|Transcribe|Ready|Errors|Defaults'
+go test ./services/whisper/... ./internal/providers/local/ -run 'Whisper|Transcribe|Language|Ready|Errors|Defaults'
 venv/bin/python -m pytest services/whisper/tests     # из каталога services/whisper: pytest tests
 ```
 
 `tests/test_guard.py` — фильтры на случаях из реальных прогонов;
-`tests/test_service.py` — API и настоящий ffmpeg, модель подменена.
+`tests/test_service.py` — API обоих вызовов и настоящий ffmpeg, модель
+подменена: выбор самых громких окон, отказ от окон без сигнала, порог
+уверенности, ошибки `/v1/language`. Тесты адаптера AIR (`TestWhisperLanguage*`,
+`TestWhisperInstrumental`) идут на настоящих ответах сервиса.
 
 ## Ограничения
 
@@ -203,6 +314,13 @@ venv/bin/python -m pytest services/whisper/tests     # из каталога ser
   на английском. Таймкоды слов приблизительные на распевах.
 - Вероятности не калиброваны. `available=false` не доказывает, что вокала
   нет, и наоборот.
+- `/v1/language` не знает, есть ли в треке голос: язык музыки без слов ничего
+  не значит. Защита — только порог `WHISPER_LANGUAGE_MIN_PROB` и пропуск
+  инструменталов на стороне AIR (demucs, essentia). Язык определяется по
+  трём самым громким окнам: куплет на другом языке в тихой части трека не
+  будет замечен, а окно без голоса занижает вероятность.
+- В режиме языка текста песни в отчёте нет: `lyrics.available=false`, пустой
+  `text`, заполнены только `language` и `language_probability`.
 - Обрыв соединения останавливает декодирование на сервере только когда
   декодер отдаёт очередной сегмент: на участке без слов он сегментов не
   отдаёт, и запрос дорабатывает до конца, занимая слот (остальным — 429).

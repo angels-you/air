@@ -1,0 +1,22 @@
+# NVIDIA GPU (linux/amd64): docker compose -f compose.yaml -f compose.gpu.yaml up -d --build
+# torch 2.7.1 with CUDA 12.8: the first wheels that know the RTX 50 / RTX PRO
+# Blackwell cards. The host needs the NVIDIA driver (570 or newer for
+# Blackwell) and nvidia-container-toolkit. Not run on a GPU by the authors
+# of this service; upstream measures 2 to 4 s a song on an NVIDIA L40.
+services:
+  songformer:
+    image: angelsyou/air-songformer:${VERSION:-latest}-gpu
+    build:
+      args:
+        TORCH_VERSION: 2.7.1
+        TORCH_INDEX: https://download.pytorch.org/whl/cu128
+        TORCHVISION_VERSION: 0.22.1
+    environment:
+      SONGFORMER_DEVICE: cuda
+      # the window of the upstream inference: a GPU has the memory for it
+      SONGFORMER_WINDOW_SECONDS: ${SONGFORMER_WINDOW_SECONDS:-420}
+    deploy:
+      resources:
+        limits:
+          memory: ${SONGFORMER_MEMORY:-16g}
+    gpus: all

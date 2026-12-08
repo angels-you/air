@@ -12,8 +12,9 @@ COPY requirements.txt .
 RUN pip install -r requirements.txt
 
 # The weights are baked into the image: the container never downloads them.
-# Another model: --build-arg WHISPER_MODEL=large-v3-turbo (a name of faster-whisper).
-ARG WHISPER_MODEL=small
+# base is for the language of the vocals (/v1/language). For the lyrics
+# (/v1/transcribe): --build-arg WHISPER_MODEL=small or large-v3-turbo (a name of faster-whisper).
+ARG WHISPER_MODEL=base
 RUN python -c "from faster_whisper.utils import download_model; print(download_model('${WHISPER_MODEL}'))" \
     && chmod -R a+rX /models
 

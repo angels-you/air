@@ -53,7 +53,7 @@ func (a *Audio) Info() providers.Info {
 	return providers.Info{
 		Kind:       models.KindAPI,
 		Stage:      providers.StageAnalyze,
-		After:      []string{"allinone"}, // the chorus window when known
+		AfterAny:   providers.StructureLocal, // the chorus window when known
 		Audio:      []audio.Spec{audioSpec},
 		SendsAudio: true,
 		Verified:   true,

@@ -1,8 +1,13 @@
-"""Whisper service: lyrics transcription of one track with faster-whisper.
+"""Whisper service: the language of the vocals of one track, or its lyrics,
+with faster-whisper.
 
-One container holds one model in memory. POST /v1/transcribe takes the raw
-audio bytes (AIR sends a 16 kHz mono WAV: the vocals stem of demucs when
-there is one, else the mix) and answers the lyrics with the language, timed
+One container holds one model in memory. Both calls take the raw audio
+bytes (AIR sends a 16 kHz mono WAV: the vocals stem of demucs when there is
+one, else the mix).
+
+POST /v1/language listens to a few of the loudest 30 s windows and answers
+the language with its probability: no transcription, seconds instead of a
+minute. POST /v1/transcribe answers the lyrics with the language, timed
 lines and words and the confidence measures of whisper. Segments that look
 like hallucinations are dropped (app/guard.py) and reported in "dropped";
 lines are never invented or completed.
@@ -52,6 +57,11 @@ API_KEY = os.getenv("WHISPER_API_KEY", "")
 BEAM_SIZE = int(os.getenv("WHISPER_BEAM_SIZE", "5"))
 VAD_FILTER = flag("WHISPER_VAD_FILTER", "false")
 LANGUAGE_SEGMENTS = int(os.getenv("WHISPER_LANGUAGE_SEGMENTS", "6"))
+# /v1/language: how many windows it listens to, and the mean probability
+# under which the language is not claimed (music without a voice gets a
+# low, spread out answer)
+LANGUAGE_WINDOWS = int(os.getenv("WHISPER_LANGUAGE_WINDOWS", "3"))
+LANGUAGE_MIN_PROB = float(os.getenv("WHISPER_LANGUAGE_MIN_PROB", "0.5"))
 LIMITS = guard.Limits.from_env()
 # Over noise `small` loops to the token limit at every fallback temperature
 # (20 s a try on CPU with the 448 tokens of whisper): a shorter limit bounds
@@ -66,8 +76,10 @@ RATE = 16000
 MIN_SECONDS = 1.0
 SILENCE_RMS = 1e-4  # -80 dBFS: digital silence, nothing to transcribe
 
-if min(THREADS, MAX_JOBS, MAX_BYTES, MAX_SECONDS, DECODE_TIMEOUT, BEAM_SIZE, LANGUAGE_SEGMENTS) < 1:
+if min(THREADS, MAX_JOBS, MAX_BYTES, MAX_SECONDS, DECODE_TIMEOUT, BEAM_SIZE, LANGUAGE_SEGMENTS, LANGUAGE_WINDOWS) < 1:
     raise RuntimeError("whisper limits must be positive")
+if not 0 <= LANGUAGE_MIN_PROB <= 1:
+    raise RuntimeError("WHISPER_LANGUAGE_MIN_PROB must be 0..1")
 if not 1 <= MAX_NEW_TOKENS <= 444:
     raise RuntimeError("WHISPER_MAX_NEW_TOKENS must be 1..444")
 
@@ -223,28 +235,92 @@ def segment(s, words: bool) -> dict:
     return item
 
 
-def detect(model, audio: np.ndarray) -> tuple[str, float, list[dict]]:
+def detect(model, audio: np.ndarray, count: int = LANGUAGE_SEGMENTS, floor_db: float | None = None,
+           cancel: threading.Event | None = None) -> tuple[str | None, float | None, list[dict], list[dict]]:
     """The language over the loudest 30 s windows of the whole track, the
     probabilities averaged. Whisper itself looks at the start only: the
     intro of a song has no words, and over the near silent start of a
     vocals stem large-v3-turbo said "en 0.73" for a Russian song and then
-    printed an English translation instead of the lyrics."""
+    printed an English translation instead of the lyrics.
+
+    With floor_db the windows quieter than it (dBFS, RMS of the window) are
+    not listened to: the gaps of a vocals stem. Answers the language, its
+    mean probability, the best candidates and the windows; no language
+    when no window is left."""
 
     size = 30 * RATE
-    windows = [audio[i:i + size] for i in range(0, len(audio), size)]
-    windows = [w for w in windows if len(w) >= 5 * RATE] or [audio]
-    windows.sort(key=lambda w: float(np.mean(np.square(w, dtype=np.float64))), reverse=True)
-    windows = windows[:LANGUAGE_SEGMENTS]
+    windows = [(i, audio[i:i + size]) for i in range(0, len(audio), size)]
+    windows = [w for w in windows if len(w[1]) >= 5 * RATE] or [(0, audio)]
+    power = {start: float(np.mean(np.square(w, dtype=np.float64))) for start, w in windows}
+    if floor_db is not None:
+        windows = [w for w in windows if power[w[0]] > 10 ** (floor_db / 10)]
+    windows.sort(key=lambda w: power[w[0]], reverse=True)
+    windows = windows[:count]
+    if not windows:
+        return None, None, [], []
 
     total: dict[str, float] = {}
-    for w in windows:
+    used = []
+    for start, w in windows:
+        if cancel is not None and cancel.is_set():
+            raise Failure(499, "cancelled", "client disconnected")
         _, _, probs = model.detect_language(audio=w)
+        best = max(probs, key=lambda item: item[1])
+        used.append({"start": round(start / RATE, 3), "end": round((start + len(w)) / RATE, 3),
+                     "language": best[0], "probability": fin(best[1], 4)})
         for code, p in probs:
             total[code] = total.get(code, 0.0) + float(p)
 
     ranked = sorted(total.items(), key=lambda item: item[1], reverse=True)
     candidates = [{"language": code, "probability": round(p / len(windows), 4)} for code, p in ranked[:5]]
-    return ranked[0][0], ranked[0][1] / len(windows), candidates
+    return ranked[0][0], ranked[0][1] / len(windows), candidates, used
+
+
+def identify(model, path, count, cancel: threading.Event) -> dict:
+    """Decodes the file and detects the language of its vocals: no
+    transcription. Whisper names a language for any sound, so the answer is
+    claimed only when the mean probability over the windows reaches
+    WHISPER_LANGUAGE_MIN_PROB."""
+
+    audio = decode(path)
+    duration = len(audio) / RATE
+    if duration < MIN_SECONDS:
+        raise Failure(422, "too_short", f"audio is shorter than {MIN_SECONDS:g} s")
+
+    result = {
+        "model": MODEL, "version": state.version, "device": DEVICE, "compute_type": COMPUTE,
+        "available": False, "language": None, "language_probability": None, "languages": [], "windows": [],
+        "duration": round(duration, 3), "signal_seconds": None, "warnings": [],
+    }
+
+    if float(np.sqrt(np.mean(np.square(audio, dtype=np.float64)))) < SILENCE_RMS:
+        result["warnings"].append("the audio is silent")
+        return result
+
+    regions = guard.active(audio, RATE, ENERGY_GATE_DB)
+    covered = sum(e - s for s, e in regions)
+    if not regions:
+        result["warnings"].append("no signal above the energy gate")
+        return result
+    if covered < 0.95 * duration:
+        result["signal_seconds"] = round(covered, 3)
+
+    if not model.model.is_multilingual:
+        result.update({"available": True, "language": "en"})
+        result["warnings"].append("the model knows English only: the language was not detected")
+        return result
+
+    code, probability, candidates, windows = detect(model, audio, count, ENERGY_GATE_DB, cancel)
+    result["languages"], result["windows"] = candidates, windows
+    if code is None:
+        result["warnings"].append("no signal above the energy gate")
+        return result
+    if probability < LANGUAGE_MIN_PROB:
+        result["warnings"].append("the language detection is not confident")
+        return result
+
+    result.update({"available": True, "language": code, "language_probability": fin(probability, 4)})
+    return result
 
 
 def infer(model, path, task, language, words, vad, beam, guarded, cancel: threading.Event) -> dict:
@@ -291,7 +367,7 @@ def infer(model, path, task, language, words, vad, beam, guarded, cancel: thread
     # cuts most singing over a mix.
     probability, candidates = None, []
     if not given:
-        language, probability, candidates = detect(model, audio)
+        language, probability, candidates, _ = detect(model, audio)
 
     segments, info = model.transcribe(
         audio, task=task, language=language, beam_size=beam, word_timestamps=words,
@@ -375,6 +451,27 @@ async def transcribe(
 ):
     """Raw binary audio body, not multipart; times in seconds."""
 
+    vad = VAD_FILTER if vad_filter is None else vad_filter
+    return await serve(request, lambda model, path, cancel: infer(
+        model, path, task, language, word_timestamps, vad, beam_size or BEAM_SIZE, guarded, cancel))
+
+
+@app.post("/v1/language")
+async def detect_language(
+    request: Request,
+    segments: Annotated[int | None, Query(ge=1, le=12)] = None,
+):
+    """Raw binary audio body, not multipart. The language of the vocals from
+    up to `segments` of the loudest 30 s windows, without a transcription."""
+
+    count = segments or LANGUAGE_WINDOWS
+    return await serve(request, lambda model, path, cancel: identify(model, path, count, cancel))
+
+
+async def serve(request: Request, work) -> dict:
+    """Receives the raw body into a temporary file and runs
+    work(model, path, cancel) in an inference slot."""
+
     authenticate(request)
     if state.model is None:
         await ready()
@@ -413,11 +510,7 @@ async def transcribe(
 
             watcher = asyncio.create_task(watch(request, cancel))
             try:
-                result = await run_in_threadpool(
-                    infer, state.model, path, task, language, word_timestamps,
-                    VAD_FILTER if vad_filter is None else vad_filter,
-                    beam_size or BEAM_SIZE, guarded, cancel,
-                )
+                result = await run_in_threadpool(work, state.model, path, cancel)
             except Failure:
                 raise
             except ValueError as exc:

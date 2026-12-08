@@ -1,0 +1,26 @@
+# torch, torchaudio and torchvision 2.6.0 are installed by the Dockerfile
+# from the CPU or CUDA index; everything else is what ran natively
+# (python 3.11, macOS arm64) on 2026-12-08. The upstream requirements.txt
+# pins torch 2.4.0 and some eighty packages of its training code; the
+# inference needs these.
+muq==0.1.0
+transformers==4.55.4
+tokenizers==0.21.4
+huggingface_hub==0.36.2
+safetensors==0.8.0
+numpy==1.26.4
+scipy==1.17.1
+librosa==0.10.2.post1
+nnAudio==0.3.4
+einops==0.8.2
+easydict==1.15
+x-clip==0.15.0
+x-transformers==2.4.14
+ema-pytorch==0.7.7
+omegaconf==2.3.0
+einx==0.4.3
+loguru==0.8.0
+fastapi==0.115.12
+starlette==0.46.2
+pydantic==2.14.4
+uvicorn==0.34.2

@@ -11,6 +11,8 @@ from types import SimpleNamespace as NS
 import pytest
 
 LINES = []  # what the fake model answers
+PROBS = [("en", 0.99), ("ru", 0.01)]  # the language candidates of every window
+HEARD = []  # seconds of every window the language was detected in
 
 
 class FakeModel:
@@ -18,7 +20,8 @@ class FakeModel:
         self.model = NS(is_multilingual=True)
 
     def detect_language(self, audio):
-        return "en", 0.99, [("en", 0.99), ("ru", 0.01)]
+        HEARD.append(len(audio) / 16000)
+        return PROBS[0][0], PROBS[0][1], list(PROBS)
 
     def transcribe(self, audio, **kw):
         assert kw["condition_on_previous_text"] is False and kw["language"] in ("en", "ru")
@@ -100,6 +103,90 @@ def test_no_lyrics(client):
     LINES[:] = [line(1, 0.0, 1.0, "never decoded")]
     j = client.post("/v1/transcribe", content=wav(amplitude=0)).json()
     assert j["available"] is False and j["warnings"] == ["the audio is silent"]
+
+
+def parts(*pieces):
+    """A wav of (seconds, amplitude) pieces."""
+    import numpy as np
+
+    data = np.concatenate([(a * np.sin(np.arange(int(16000 * s)) * 0.05)).astype("<i2") for s, a in pieces])
+    b = io.BytesIO()
+    with wave.open(b, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(16000)
+        w.writeframes(data.tobytes())
+    return b.getvalue()
+
+
+def test_language(client):
+    # the language without a transcription: the model is never asked for text
+    LINES[:] = [line(1, 0.0, 1.0, "never decoded")]
+    HEARD[:] = []
+    r = client.post("/v1/language", content=wav())
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert j["available"] and j["language"] == "en" and j["language_probability"] == 0.99
+    assert j["languages"] == [{"language": "en", "probability": 0.99}, {"language": "ru", "probability": 0.01}]
+    assert j["windows"] == [{"start": 0.0, "end": 2.0, "language": "en", "probability": 0.99}]
+    assert j["duration"] == 2.0 and j["signal_seconds"] is None and j["warnings"] == [] and j["model"] == main.MODEL
+    assert "text" not in j and "segments" not in j and j["processing_ms"] >= 0 and HEARD == [2.0]
+
+    # the loudest windows first, three by default and as many as asked
+    track = parts((30, 2000), (30, 8000), (30, 6000), (10, 4000))
+    j = client.post("/v1/language", content=track).json()
+    assert [(w["start"], w["end"]) for w in j["windows"]] == [(30.0, 60.0), (60.0, 90.0), (90.0, 100.0)]
+    j = client.post("/v1/language?segments=1", content=track).json()
+    assert [(w["start"], w["end"]) for w in j["windows"]] == [(30.0, 60.0)] and j["available"]
+    assert len(client.post("/v1/language?segments=12", content=track).json()["windows"]) == 4
+    assert client.post("/v1/language?segments=0", content=track).status_code == 422
+    assert client.post("/v1/language?segments=13", content=track).status_code == 422
+
+
+def test_language_not_claimed(client):
+    # music without a voice: a low, spread out answer is not a language
+    PROBS[:] = [("en", 0.31), ("jw", 0.12)]
+    j = client.post("/v1/language", content=wav()).json()
+    assert j["available"] is False and j["language"] is None and j["language_probability"] is None
+    assert j["languages"][0] == {"language": "en", "probability": 0.31} and len(j["windows"]) == 1
+    assert j["warnings"] == ["the language detection is not confident"]
+    PROBS[:] = [("en", 0.99), ("ru", 0.01)]
+
+    # a vocals stem: the silent windows are not listened to
+    HEARD[:] = []
+    j = client.post("/v1/language", content=parts((30, 0), (30, 8000), (30, 0))).json()
+    assert j["available"] and [(w["start"], w["end"]) for w in j["windows"]] == [(30.0, 60.0)] and HEARD == [30.0]
+    assert 30 <= j["signal_seconds"] <= 32
+
+    # silence: the model is not asked
+    HEARD[:] = []
+    j = client.post("/v1/language", content=wav(amplitude=0)).json()
+    assert j["available"] is False and j["warnings"] == ["the audio is silent"] and j["windows"] == [] and HEARD == []
+
+    # an English only model detects nothing
+    main.state.model.model.is_multilingual = False
+    j = client.post("/v1/language", content=wav()).json()
+    assert j["available"] and j["language"] == "en" and j["language_probability"] is None and j["windows"] == []
+    assert "English only" in j["warnings"][0] and HEARD == []
+    main.state.model.model.is_multilingual = True
+
+
+def test_language_errors(client):
+    def code(r):
+        return r.status_code, r.json()["error"]["code"]
+
+    assert code(client.post("/v1/language", content=b"junk")) == (422, "invalid_audio")
+    assert code(client.post("/v1/language", content=b"")) == (400, "bad_request")
+    assert code(client.post("/v1/language", content=wav(0.5))) == (422, "too_short")
+    assert code(client.post("/v1/language", content=wav(), headers={"content-type": "multipart/form-data"})) == (415, "bad_request")
+
+    main.API_KEY = "secret"
+    assert code(client.post("/v1/language", content=wav())) == (401, "unauthorized")
+    main.API_KEY = ""
+
+    model, main.state.model = main.state.model, None
+    assert code(client.post("/v1/language", content=wav())) == (503, "not_ready")
+    main.state.model = model
 
 
 def test_errors(client):

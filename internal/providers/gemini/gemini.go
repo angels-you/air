@@ -76,7 +76,7 @@ func (a *Gemini) Capabilities() []models.Capability {
 // Info: request shape from search summaries of the docs: unverified.
 func (a *Gemini) Info() providers.Info {
 	return providers.Info{
-		Kind: models.KindAPI, Stage: providers.StageAnalyze, After: []string{"allinone"},
+		Kind: models.KindAPI, Stage: providers.StageAnalyze, AfterAny: providers.StructureLocal,
 		Audio: []audio.Spec{spec}, SendsAudio: true, Verified: false, Timeout: a.cfg.Timeout,
 	}
 }

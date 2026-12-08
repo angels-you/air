@@ -4,18 +4,18 @@
 # their platforms and GPU builds, and the push of one image.
 . cmd/lib.sh
 
-ALL=(librosa clap demucs whisper essentia allinone musicnn mert muq panns basicpitch)
+ALL=(librosa clap demucs whisper essentia allinone musicnn mert muq panns basicpitch songformer)
 
 # essentia has wheels for linux/amd64 only
 platform() { case "$1" in essentia) echo linux/amd64 ;; *) echo "" ;; esac; }
 
 # GPU mode (GPU=1): which services have a GPU build and its build args
-gpu()  { [ -n "${GPU:-}" ] && case "$1" in clap|demucs|whisper|allinone|mert|muq|panns) return 0 ;; esac; return 1; }
+gpu()  { [ -n "${GPU:-}" ] && case "$1" in clap|demucs|whisper|allinone|mert|muq|panns|songformer) return 0 ;; esac; return 1; }
 buildargs() {
   gpu "$1" || return 0
   case "$1" in
     whisper) echo "-f services/whisper/Dockerfile.gpu --build-arg WHISPER_MODEL=${WHISPER_GPU_MODEL:-large-v3-turbo}" ;;
-    muq)     echo "--build-arg TORCH_VERSION=2.7.1 --build-arg TORCHVISION_VERSION=0.22.1 --build-arg TORCH_INDEX=https://download.pytorch.org/whl/cu128" ;;
+    muq|songformer) echo "--build-arg TORCH_VERSION=2.7.1 --build-arg TORCHVISION_VERSION=0.22.1 --build-arg TORCH_INDEX=https://download.pytorch.org/whl/cu128" ;;
     *)       echo "--build-arg TORCH_VERSION=2.7.1 --build-arg TORCH_INDEX=https://download.pytorch.org/whl/cu128" ;;
   esac
 }
@@ -23,7 +23,7 @@ buildargs() {
 # name -> container port, memory limit
 port()   { case "$1" in librosa) echo 8091 ;; allinone|muq|musicnn) echo 8090 ;; *) echo 8080 ;; esac; }
 memory() { case "$1" in librosa) echo 2g ;; clap) echo 6g ;; demucs) echo 4g ;; whisper) echo 4g ;; essentia) echo 4g ;;
-                        allinone) echo 8g ;; musicnn) echo 3g ;; mert) echo 4g ;; muq) echo 8g ;; panns) echo 4g ;; basicpitch) echo 3g ;; esac; }
+                        allinone) echo 8g ;; musicnn) echo 3g ;; mert) echo 4g ;; muq) echo 8g ;; panns) echo 4g ;; basicpitch) echo 3g ;; songformer) echo 8g ;; esac; }
 
 # extra docker run flags of one service: volumes, scratch space, settings
 # (panns: the settings of its .env.example)
@@ -33,6 +33,7 @@ extra() {
     allinone)   echo "--tmpfs /tmp:size=256m --tmpfs /work:size=2g,uid=10001,gid=10001,mode=0700 -e ALLINONE_MAX_SECONDS=${ALLINONE_MAX_SECONDS:-600}" ;;
     essentia)   echo "-v air-essentia-models:/models:ro -e ESSENTIA_MODELS_DIR=/models/essentia --tmpfs /tmp:size=1536m,mode=1777 --pids-limit 256" ;;
     muq)        echo "-v air-muq-models:/models/muq:ro --tmpfs /tmp:size=1g,mode=1777" ;;
+    songformer) echo "-v air-songformer-models:/models/songformer:ro --tmpfs /tmp:size=1g,mode=1777" ;;
     basicpitch) echo "-e ORT_DISABLE_TELEMETRY=1 --tmpfs /tmp:size=1g,mode=1777" ;;
     whisper)    echo "-e ORT_DISABLE_TELEMETRY=1 -e HF_HUB_DISABLE_TELEMETRY=1 --tmpfs /tmp:size=1g" ;;
     panns)      echo "$(grep -E '^[A-Z_]+=.' services/panns/.env.example | sed 's/^/-e /' | tr '\n' ' ')--tmpfs /tmp:size=512m,mode=1777" ;;

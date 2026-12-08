@@ -39,7 +39,7 @@ func TestLoadDefaults(t *testing.T) {
 	if c.OpenAI.EmbeddingsModel != "text-embedding-3-small" || c.OpenAI.EmbeddingsDimensions != 1536 {
 		t.Fatalf("openai defaults: %+v", c.OpenAI)
 	}
-	if c.CLAP.SegmentSeconds != 10 || c.Whisper.Model != "small" || !c.Whisper.VocalsOnly {
+	if c.CLAP.SegmentSeconds != 10 || c.Whisper.Model != "base" || !c.Whisper.VocalsOnly || c.Whisper.Mode != "language" || c.Whisper.InstrumentalSkip != 0.9 {
 		t.Fatalf("model defaults: %+v %+v", c.CLAP, c.Whisper)
 	}
 	if c.MaxCost != 0.10 || !c.StrictBudget || c.DefaultProfile != "standard" {

@@ -13,6 +13,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"github.com/angels-you/air/services/structure"
 )
 
 // Segment is one section of the track, times in seconds of the upload.
@@ -192,6 +194,30 @@ func (a *Client) AnalyzeFile(ctx context.Context, path string) (*Result, error) 
 	}
 
 	return a.analyze(ctx, f, size)
+}
+
+// Structure is the common structure interface of AIR over /v1/analyze:
+// Client is a structure.Recognizer. The labels become the section types
+// of AIR: "inst" is instrumental, and "start" and "end" of the model, the
+// silence before and after the music, are silence.
+func (a *Client) Structure(ctx context.Context, path string) (*structure.Result, error) {
+	r, err := a.AnalyzeFile(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+
+	out := &structure.Result{
+		Provider: "allinone", Duration: r.Duration, Segments: make([]structure.Segment, 0, len(r.Segments)),
+		Model: r.Model, Version: r.Version, Device: r.Device, ProcessingMS: r.ProcessingMS,
+	}
+
+	for _, s := range r.Segments {
+		out.Segments = append(out.Segments, structure.Segment{Start: s.Start, End: s.End, Label: s.Label, Confidence: s.Confidence})
+	}
+
+	out.Segments = structure.Clean(out.Segments)
+
+	return out, nil
 }
 
 // Stems are the files of the four htdemucs stems of one track.

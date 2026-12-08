@@ -12,17 +12,70 @@ import (
 	whisper "github.com/angels-you/air/services/whisper/client"
 )
 
+// The modes of the whisper provider.
+const (
+	// WhisperLanguage detects the language of the vocals from a few 30 s
+	// windows: seconds, no words. The default.
+	WhisperLanguage = "language"
+
+	// WhisperTranscribe transcribes the whole track: the lyrics with timed
+	// lines and words, most of a minute on CPU.
+	WhisperTranscribe = "transcribe"
+
+	// WhisperInstrumentalSkip is the default of WHISPER_INSTRUMENTAL_SKIP.
+	// The voice/instrumental classifier of essentia gave 0.96 for an
+	// instrumental track and 0.15..0.37 for tracks with vocals.
+	WhisperInstrumentalSkip = 0.9
+
+	// whisperVoiceShare is the share of the track where essentia hears a
+	// voice under which a track counts as without one.
+	whisperVoiceShare = 0.05
+)
+
 // WhisperConfig are the WHISPER_* keys.
 type WhisperConfig struct {
 	ServiceConfig
 	ComputeType string `env:"COMPUTE_TYPE"`
 	VocalsOnly  bool   `env:"VOCALS_ONLY"` // the vocals stem when demucs ran
-	Language    string `env:"LANGUAGE"`    // ISO 639 code to force, empty: detect
+	Language    string `env:"LANGUAGE"`    // transcribe mode: ISO 639 code to force, empty: detect
+
+	// Mode is language (default, also when empty) or transcribe.
+	Mode string `env:"MODE"`
+
+	// Windows is how many 30 s windows the language mode listens to;
+	// 0: the default of the service (WHISPER_LANGUAGE_WINDOWS there, 3).
+	Windows int `env:"LANGUAGE_WINDOWS"`
+
+	// InstrumentalSkip is the instrumentalness of essentia (0..1) from
+	// which the language mode is not run when demucs gave no verdict;
+	// 0: never skipped on essentia.
+	InstrumentalSkip float64 `env:"INSTRUMENTAL_SKIP"`
 }
 
-// NewWhisper is the whisper service (services/whisper): the lyrics with
-// timed lines and words. It never completes lines; an instrumental gives
-// lyrics with available=false.
+// mode is the configured mode and whether it was a known one.
+func (a WhisperConfig) mode() (string, bool) {
+	switch a.Mode {
+	case "", WhisperLanguage:
+		return WhisperLanguage, true
+	case WhisperTranscribe:
+		return WhisperTranscribe, true
+	}
+
+	return WhisperLanguage, false
+}
+
+// NewWhisper is the whisper service (services/whisper).
+//
+// In the language mode (the default) it answers the language of the
+// vocals from a few of the loudest 30 s windows, without the words: the
+// lyrics of the report then carry the language with available=false and
+// no text. It waits for demucs and essentia when they are planned, and is
+// skipped when they found no voice: whisper names a language for any
+// sound, and the language of music without a voice means nothing.
+//
+// In the transcribe mode it answers the lyrics with timed lines and
+// words. It never completes lines; an instrumental gives lyrics with
+// available=false.
 func NewWhisper(cfg WhisperConfig) *Service {
 	c := whisper.New(cfg.URL)
 	c.APIKey = cfg.APIKey
@@ -30,7 +83,9 @@ func NewWhisper(cfg WhisperConfig) *Service {
 		c.HTTP.Timeout = cfg.Timeout
 	}
 
-	return &Service{
+	mode, known := cfg.mode()
+
+	s := &Service{
 		name: "whisper", cfg: cfg.ServiceConfig, verified: true,
 		caps:  []models.Capability{models.CapabilityLyrics},
 		spec:  audio.WAV16Mono,
@@ -55,6 +110,72 @@ func NewWhisper(cfg WhisperConfig) *Service {
 			return whisperOutput(res, cfg), nil
 		},
 	}
+
+	if mode == WhisperTranscribe {
+		return s
+	}
+
+	// essentia is cheap next to a separation and the job waits for it anyway
+	s.after = []string{"demucs", "essentia"}
+	s.input = func(ctx context.Context, req *providers.Request, s *Service) (*audio.File, string, error) {
+		if err := NoVocals(req); err != nil {
+			return nil, "", err
+		}
+		if err := Instrumental(req, cfg.InstrumentalSkip); err != nil {
+			return nil, "", err
+		}
+
+		return Vocals(ctx, req, s.spec, cfg.VocalsOnly)
+	}
+	s.run = func(ctx context.Context, req *providers.Request, f *audio.File) (*Output, error) {
+		res, err := c.LanguageFile(ctx, f.Path, cfg.Windows)
+		if err != nil {
+			return nil, whisperFailure(ctx, err)
+		}
+
+		out := whisperLanguage(res, cfg)
+		if !known {
+			out.Warnings = append(out.Warnings, fmt.Sprintf("WHISPER_MODE is %q, not language or transcribe: language is used", cfg.Mode))
+		}
+
+		return out, nil
+	}
+
+	return s
+}
+
+// Instrumental is the skip of the language detection when essentia heard
+// no voice: its voice/instrumental classifier says instrumental with at
+// least limit, and a voice wins in almost none of the track. nil when
+// limit is 0, when essentia did not run, and when demucs separated the
+// track: its measure of the vocals stem is the direct one (NoVocals).
+func Instrumental(req *providers.Request, limit float64) error {
+	if limit <= 0 || req == nil || req.Results == nil {
+		return nil
+	}
+
+	if d := req.Results.Useful("demucs"); d != nil {
+		if _, ok := d.Features["vocals_detected"].(bool); ok {
+			return nil
+		}
+	}
+
+	r := req.Results.Useful("essentia")
+	if r == nil {
+		return nil
+	}
+
+	score, ok := num(r.Features["instrumentalness"])
+	if !ok || score < limit {
+		return nil
+	}
+
+	// a track with rare vocals is "instrumental" on average: the share tells
+	if share, ok := num(r.Features["voice_share"]); ok && share > whisperVoiceShare {
+		return nil
+	}
+
+	return models.NewError(models.CodeNoVocals, fmt.Sprintf("essentia heard no voice in the track (instrumental %.2f): language detection not run", score), false, nil)
 }
 
 // whisperFailure maps an error of the client.
@@ -87,13 +208,7 @@ func whisperOutput(res *whisper.Result, cfg WhisperConfig) *Output {
 		out.AudioSeconds = &res.Duration
 	}
 
-	// the container owns the model: say when it is not the configured one
-	if cfg.Model != "" && res.Model != "" && cfg.Model != res.Model {
-		out.Warnings = append(out.Warnings, fmt.Sprintf("the service runs model %s, WHISPER_MODEL is %s", res.Model, cfg.Model))
-	}
-	if cfg.ComputeType != "" && res.ComputeType != "" && cfg.ComputeType != res.ComputeType {
-		out.Warnings = append(out.Warnings, fmt.Sprintf("the service runs compute type %s, WHISPER_COMPUTE_TYPE is %s", res.ComputeType, cfg.ComputeType))
-	}
+	out.Warnings = append(out.Warnings, whisperMismatch(cfg, res.Model, res.ComputeType)...)
 
 	// lyrics in the shape of parse
 	lyrics := map[string]any{"text": res.Text}
@@ -197,6 +312,81 @@ func whisperOutput(res *whisper.Result, cfg WhisperConfig) *Output {
 	}
 	whisperSet(f, "speech_seconds", res.SpeechSeconds)
 	whisperSet(f, "signal_seconds", res.SignalSeconds)
+
+	return out
+}
+
+// whisperMismatch says when the container runs another model or compute
+// type than the configured one: the container owns the model.
+func whisperMismatch(cfg WhisperConfig, model, compute string) []string {
+	var out []string
+	if cfg.Model != "" && model != "" && cfg.Model != model {
+		out = append(out, fmt.Sprintf("the service runs model %s, WHISPER_MODEL is %s", model, cfg.Model))
+	}
+	if cfg.ComputeType != "" && compute != "" && cfg.ComputeType != compute {
+		out = append(out, fmt.Sprintf("the service runs compute type %s, WHISPER_COMPUTE_TYPE is %s", compute, cfg.ComputeType))
+	}
+
+	return out
+}
+
+// whisperLanguage maps the answer of the language detection. The lyrics
+// carry the language and no text, so the report says which language the
+// vocals are in without claiming words; nothing is claimed when the
+// detection was not confident.
+func whisperLanguage(res *whisper.Language, cfg WhisperConfig) *Output {
+	out := &Output{
+		Model:     res.Model,
+		Version:   res.Version,
+		ElapsedMS: res.ProcessingMS,
+		Features:  map[string]any{"mode": WhisperLanguage, "lyrics_available": false, "language_detected": false},
+		Data:      map[string]any{"mode": WhisperLanguage, "device": res.Device, "compute_type": res.ComputeType},
+		Warnings:  append([]string(nil), res.Warnings...),
+	}
+
+	out.Warnings = append(out.Warnings, whisperMismatch(cfg, res.Model, res.ComputeType)...)
+
+	// the windows that were listened to: the audio the model processed
+	var seconds float64
+	windows := make([]any, 0, len(res.Windows))
+	for _, w := range res.Windows {
+		if w.End <= w.Start || math.IsNaN(w.Probability) || math.IsInf(w.Probability, 0) {
+			continue
+		}
+
+		seconds += w.End - w.Start
+		windows = append(windows, map[string]any{"start": w.Start, "end": w.End, "language": w.Language, "probability": w.Probability})
+	}
+	out.AudioSeconds = &seconds
+	out.Data["windows"] = windows
+
+	f := out.Features
+	f["language_windows"] = len(windows)
+	whisperSet(f, "signal_seconds", res.SignalSeconds)
+
+	if !res.Available || res.Language == nil || *res.Language == "" {
+		return out
+	}
+
+	f["language_detected"] = true
+	f["language"] = *res.Language
+	whisperSet(f, "language_probability", res.LanguageProbability)
+
+	// lyrics in the shape of parse: a language, no words
+	lyrics := map[string]any{"text": "", "language": *res.Language, "segments": []any{}}
+	whisperSet(lyrics, "language_probability", res.LanguageProbability)
+	out.Data["lyrics"] = lyrics
+
+	list := make([]any, 0, len(res.Languages))
+	for _, l := range res.Languages {
+		if l.Language == "" || math.IsNaN(l.Probability) || math.IsInf(l.Probability, 0) {
+			continue
+		}
+		list = append(list, map[string]any{"language": l.Language, "probability": l.Probability})
+	}
+	if len(list) > 0 {
+		out.Data["languages"] = list
+	}
 
 	return out
 }

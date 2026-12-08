@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/angels-you/air/models"
+	"github.com/angels-you/air/services/structure"
 )
 
 // parse maps the worker answer into the typed outputs: tags, beats,
@@ -45,7 +46,7 @@ func parse(r *models.ProviderResult, resp *Output, provider, sha string, offset 
 				continue
 			}
 
-			s := models.Section{Start: round3(start + offset), End: round3(end + offset), Label: strings.ToLower(label)}
+			s := models.Section{Start: round3(start + offset), End: round3(end + offset), Label: structure.Type(label)}
 			if c, ok := num(m["confidence"]); ok {
 				s.Confidence = &c
 			}

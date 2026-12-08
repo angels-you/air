@@ -70,15 +70,7 @@ func LoadKit(promptPath, schemaPath string) (*Kit, error) {
 // Clip is the window sent to a model: at most maxDur of the track, from
 // the chorus when the structure is known, else window.
 func Clip(ctx context.Context, req *providers.Request, maxDur time.Duration, window string, spec audio.Spec) (*audio.File, error) {
-	var structure []models.Section
-	for _, name := range []string{"allinone", "cyanite"} {
-		if r := req.Results.Useful(name); r != nil && r.Out != nil {
-			structure = r.Out.Structure
-			break
-		}
-	}
-
-	w := audio.Windows(req.Duration(), window, maxDur.Seconds(), 1, structure)
+	w := audio.Windows(req.Duration(), window, maxDur.Seconds(), 1, providers.Sections(req))
 	if len(w) > 0 && w[0].Label != audio.WindowFull {
 		spec.Start = w[0].Start
 		spec.Duration = w[0].End - w[0].Start

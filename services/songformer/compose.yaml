@@ -1,0 +1,56 @@
+services:
+  # one-shot: fills the weights volume with the pinned snapshots (2.8 GB)
+  # and checks their sha256. Run once: docker compose run --rm weights
+  weights:
+    build:
+      context: .
+      args:
+        TORCH_INDEX: ${TORCH_INDEX:-https://download.pytorch.org/whl/cpu}
+    image: angelsyou/air-songformer:${SONGFORMER_IMAGE_TAG:-latest}
+    profiles: [init]
+    environment:
+      HF_HUB_OFFLINE: "0"
+      HF_HOME: /tmp/hf
+    command: [python, -m, app.download]
+    volumes:
+      - models:/models/songformer
+    restart: "no"
+
+  songformer:
+    build:
+      context: .
+      args:
+        TORCH_INDEX: ${TORCH_INDEX:-https://download.pytorch.org/whl/cpu}
+    image: angelsyou/air-songformer:${SONGFORMER_IMAGE_TAG:-latest}
+    ports:
+      - "127.0.0.1:${SONGFORMER_PORT:-20011}:8080"
+    environment:
+      SONGFORMER_DEVICE: ${SONGFORMER_DEVICE:-cpu}
+      SONGFORMER_THREADS: ${SONGFORMER_THREADS:-4}
+      SONGFORMER_WINDOW_SECONDS: ${SONGFORMER_WINDOW_SECONDS:-60}
+      SONGFORMER_MAX_MB: ${SONGFORMER_MAX_MB:-512}
+      SONGFORMER_MAX_SECONDS: ${SONGFORMER_MAX_SECONDS:-1800}
+      SONGFORMER_API_KEY: ${SONGFORMER_API_KEY:-}
+    volumes:
+      - models:/models/songformer:ro
+    restart: unless-stopped
+    read_only: true
+    # uploads are spooled here while they are decoded
+    tmpfs:
+      - /tmp:size=1g,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    init: true
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/readyz', timeout=4).read()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 300s
+    deploy:
+      resources:
+        limits:
+          memory: ${SONGFORMER_MEMORY:-8g}
+
+volumes:
+  models:

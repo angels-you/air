@@ -1,5 +1,7 @@
 package models
 
+import "github.com/angels-you/air/models/section"
+
 // Music are the objective and algorithmic characteristics. Every value
 // names its provider in the report provenance; scales of different
 // providers are never mixed.
@@ -63,11 +65,11 @@ type Chord struct {
 
 // Section is one part of the structure.
 type Section struct {
-	Start      float64  `json:"start"` // seconds
-	End        float64  `json:"end"`   // seconds
-	Label      string   `json:"label"` // intro, verse, chorus, bridge, outro, instrumental, ...
-	Confidence *float64 `json:"confidence"`
-	Provider   string   `json:"provider,omitempty"`
+	Start      float64      `json:"start"` // seconds
+	End        float64      `json:"end"`   // seconds
+	Label      section.Type `json:"label"` // intro, verse, chorus, bridge, outro, instrumental, ...
+	Confidence *float64     `json:"confidence"`
+	Provider   string       `json:"provider,omitempty"`
 }
 
 // Value is one provider reading of a value.

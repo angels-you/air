@@ -38,9 +38,10 @@ Status key:
 | `librosa` | ready | local service `air-librosa` | nothing | tempo, harmony | BPM with half/double-time refinement and tempo candidates, beats, key (Krumhansl–Schmuckler) with candidates, spectral, MFCC, chroma and tonnetz aggregates, band energies, onset and pulse descriptors. Frame arrays never inline. No weights. |
 | `clap` | ready | local service `air-clap` | nothing | audio embedding, genre, mood, instruments, vocals | `laion/larger_clap_music_and_speech` (pinned revision): 10 s windows, 512-d embedding = L2-normalized mean, zero-shot scores over `prompts/*.json` (genres, moods, instruments, vocals, activities, eras). Scores are cosine similarities, not probabilities, and cannot tell whether a track has vocals. `laion/larger_clap_music` on the Hub holds untrained weights and is refused. |
 | `demucs` | ready | local service `air-demucs` | nothing | separation, vocals | `htdemucs` stems in the job folder only (never kept), per-stem energy, peak and RMS, vocal presence and vocal segments. Feeds Whisper and All-In-One. About 1× real time on 6 CPU cores. |
-| `whisper` | ready | local service `air-whisper` | nothing | lyrics | faster-whisper on the vocals stem (falls back to the mix), language with probability, lines with timestamps, word confidence, a hallucination guard that drops repeated and low-confidence lines. Empty when nothing is recognized; never invents lines. `small` is the default; `large-v3-turbo` reads lyrics better and needs more memory. |
+| `whisper` | ready | local service `air-whisper` | nothing | lyrics | faster-whisper. `WHISPER_MODE=language` (the default): the language of the vocals from the three loudest 30 s windows, seconds per track, no text; `lyrics` then carries the language with `available: false`. Skipped on tracks without a voice (Demucs, or the voice/instrumental classifier of Essentia from `WHISPER_INSTRUMENTAL_SKIP`); no answer under a mean probability of 0.5. `WHISPER_MODE=transcribe`: the lyrics from the vocals stem (falls back to the mix), lines with timestamps, word confidence, a hallucination guard that drops repeated and low-confidence lines; never invents lines. The image holds one model: `base` by default (for the language); build it with `small` or `large-v3-turbo` for lyrics. |
 | `essentia` | ready (linux/amd64 only) | local service `air-essentia` | nothing | tempo, harmony, genre, mood, audio embedding | RhythmExtractor2013, key, chord vocabulary, dissonance, danceability, plus the MTG heads: Discogs400 genres, Jamendo genres, instruments, moods and themes, mood, danceability, voice/instrumental classifiers, arousal/valence regressions, and two embeddings (Discogs-EffNet 1280-d, MSD-MusiCNN 200-d). Classifier scores go to `music.sources` and are never merged with the 0..1 catalog features. Wheels exist for x86_64 only: on arm64 the image runs emulated. AGPL-3.0 code and CC BY-NC-SA 4.0 models. |
 | `allinone` | ready | local service `air-allinone` | nothing | structure, tempo | `harmonix-all`: beats, downbeats, time signature, sections (intro, verse, chorus, bridge, inst, outro) with confidence. Reuses the Demucs stems when they exist. Memory grows with the length (about 0.6 GB + 11 MB per second): tracks over `ALLINONE_MAX_SECONDS` (600) are `skipped`, not failed. |
+| `songformer` | ready (CPU; GPU not run) | local service `air-songformer` | nothing | structure | SongFormer: sections (intro, verse, pre, chorus, bridge, instrumental, outro, silence) with a model score. Reads the whole track at 24 kHz mono, needs no stems, so it does not wait for Demucs; memory does not grow with the length. On a CPU in Docker it takes about as long as the track (the same as `allinone` with its own separation); `SONGFORMER_WINDOW_SECONDS=30` in the container halves that with coarser labels; the speed its authors report is for a GPU. The first choice for `structure` and for the chorus clip of the audio providers; beats and downbeats still come from `allinone` or `librosa`. It reads MuQ, whose weights are CC BY-NC 4.0: non-commercial. |
 | `musicnn` | ready | local service `air-musicnn` | nothing | genre, mood, audio embedding | MSD and MTT taggers (50 tags each) and two 200-d embeddings. |
 | `mert` | ready | local service `air-mert` | nothing | audio embedding | `m-a-p/MERT-v1-95M` (pinned revision): 768-d embedding, 5 s windows, layer mean. Weights are CC BY-NC 4.0: non-commercial. |
 | `muq` | ready | local service `air-muq` | nothing | audio embedding, genre, mood | MuQ embedding and MuQ-MuLan audio/text space with zero-shot tags over `prompts/*.json`. About 8 GB of memory. Weights are CC BY-NC 4.0: non-commercial. |
@@ -69,7 +70,27 @@ Status key:
 
 Each local model is an HTTP service in `services/<name>/` (Python server, Dockerfile, Go client in `services/<name>/client`, a command line tool in `services/<name>/cmd`) with its own README. AIR reaches it through the adapter `internal/providers/local/<name>.go`, set by `<NAME>_ENABLED`, `<NAME>_URL`, `<NAME>_API_KEY`, `<NAME>_MODEL`, `<NAME>_DEVICE` and `<NAME>_TIMEOUT`. A service that does not answer its readiness route makes the provider `unavailable`; it never fails the job.
 
-All eleven ran on real tracks, natively and in Docker (linux/arm64; Essentia as linux/amd64), and together through AIR. Not yet run: the linux/amd64 builds of the other ten, GPU images, tracks longer than about six minutes.
+All eleven ran on real tracks, natively and in Docker (linux/arm64; Essentia as linux/amd64), and together through AIR. Not yet run: the linux/amd64 builds of the other ten, GPU images, tracks longer than about six minutes. `songformer`, the twelfth, ran on real tracks natively and in Docker (linux/arm64) through its API; not yet through a whole AIR job.
+
+### Structure interface
+
+The services that find the sections of a track speak one interface, [services/structure](services/structure/structure.go): `POST /v1/structure` with the raw bytes of an audio file answers
+
+```json
+{
+  "provider": "songformer",
+  "duration": 190.5,
+  "segments": [
+    {"start": 0, "end": 14, "label": "intro"},
+    {"start": 14, "end": 42, "label": "verse"},
+    {"start": 42, "end": 70, "label": "chorus"}
+  ]
+}
+```
+
+Times are seconds; the segments are in order and do not overlap. The labels are the section types of [models/section](models/section/list.go): `intro`, `verse`, `pre`, `chorus`, `bridge`, `instrumental`, `solo`, `break`, `outro`, `silence`, `unknown`. The names models use are translated on the way in (`inst` → `instrumental`, `pre-chorus` → `pre`, `start` and `end` of All-In-One → `silence`), anything else becomes `unknown`, so `structure` of the report holds these types only, whichever provider it came from. A service may add `confidence` to a segment and `model`, `version`, `device`, `processing_ms` to the answer. `GET /readyz` is 200 when the model is loaded; errors are `{"error": {"code", "message"}}`.
+
+In Go this is `structure.Recognizer` (`Structure(ctx, path) (*structure.Result, error)`). `structure.Client` implements it for any service with the HTTP interface, and `local.NewStructure(name, cfg, spec, recognizer, ready)` makes a provider of any recognizer: `songformer` is exactly that (`local.NewSongFormer`). A model with its own API joins by implementing the method, as `services/allinone/client` does over `/v1/analyze`. To add another structure model: a service with `/v1/structure`, one `NewStructure` line in `cmd/reporter/main.go`, its name in `structureOrder` of `internal/aggregate` and in `providers.StructureProviders`.
 
 ## Writing a provider
 

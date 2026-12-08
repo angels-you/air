@@ -306,6 +306,7 @@ func (a *app) register() error {
 	}
 	r.Register(local.NewCLAP(clap))
 	r.Register(local.NewAllInOne(cfg.AllInOne))
+	r.Register(local.NewSongFormer(cfg.SongFormer))
 	r.Register(local.NewEssentia(cfg.Essentia))
 	r.Register(local.NewMusiCNN(cfg.MusiCNN))
 	r.Register(local.NewMERTWith(cfg.MERT))

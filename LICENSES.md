@@ -19,7 +19,7 @@ The licence of a model's code, the licence of its weights, and the provider's te
 
 ## Local model services (`air-<name>` images, `services/<name>/`)
 
-Each local model is its own image. Weights are baked into the image at build time, pinned by revision or checksum, except Essentia and MuQ, whose weights go into a volume once (`cmd/services.sh weights`). An image that contains weights carries the licence of those weights: do not publish an image with non-commercial weights as commercially usable. The README of each service has the sources and the dates the licences were read.
+Each local model is its own image. Weights are baked into the image at build time, pinned by revision or checksum, except Essentia, MuQ and SongFormer, whose weights go into a volume once (`cmd/services.sh weights`). An image that contains weights carries the licence of those weights: do not publish an image with non-commercial weights as commercially usable. The README of each service has the sources and the dates the licences were read.
 
 | Service | Code licence | Weights / model licence | Commercial use |
 |---|---|---|---|
@@ -32,6 +32,7 @@ Each local model is its own image. Weights are baked into the image at build tim
 | `musicnn` | ISC, checkpoints included | Trained on MagnaTagATune and the Million Song Dataset with last.fm tags | Check the dataset terms |
 | `mert` | Apache-2.0 (GitHub code) | `m-a-p/MERT-v1-95M`: **CC BY-NC 4.0** | **No.** The vectors are derived from the weights. |
 | `muq` | MIT | MuQ and MuQ-MuLan: **CC BY-NC 4.0** | **No** without a licence from Tencent |
+| `songformer` | SongFormer: CC BY 4.0 (the repository licence); MusicFM code MIT; MuQ code MIT | SongFormer checkpoint: CC BY 4.0 (attribution required). It runs on two encoders: MusicFM `pretrained_msd.pt` (MIT) and `OpenMuQ/MuQ-large-msd-iter` (**CC BY-NC 4.0**). Only `config.json` of `facebook/wav2vec2-conformer-rope-large-960h-ft` (Apache-2.0) is used, none of its weights. | **No** without a licence from Tencent for MuQ: the sections are derived from its weights. The weights are not in the image. |
 | `panns` | MIT | CC BY 4.0 (Zenodo 3987831, attribution required); trained on AudioSet | Check. The AudioSet ontology used for grouping is CC BY-SA 4.0. |
 | `basicpitch` | Apache-2.0 | In the same Apache-2.0 package; some training sets are research-only | Check |
 | Qwen Omni (local container) | — | The licence of the weights you serve | Check |

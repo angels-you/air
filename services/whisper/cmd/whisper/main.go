@@ -24,6 +24,8 @@ func main() {
 	noWords := flag.Bool("no-words", false, "skip word timestamps")
 	vad := flag.String("vad", "", "voice activity filter: on, off (empty: the default of the service)")
 	noGuard := flag.Bool("no-guard", false, "keep the segments the hallucination guards drop")
+	detect := flag.Bool("detect", false, "only detect the language of the vocals, no transcription")
+	windows := flag.Int("windows", 0, "with -detect: 30 s windows to listen to (0: the default of the service)")
 	ready := flag.Bool("ready", false, "only print the readiness answer")
 	timeout := flag.Duration("timeout", 15*time.Minute, "request timeout")
 	flag.Parse()
@@ -57,6 +59,8 @@ func main() {
 	case *file == "":
 		flag.Usage()
 		os.Exit(2)
+	case *detect:
+		result, err = c.LanguageFile(ctx, *file, *windows)
 	default:
 		result, err = c.TranscribeFile(ctx, *file, whisper.Options{
 			Task: *task, Language: *language, BeamSize: *beam,

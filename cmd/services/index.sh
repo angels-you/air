@@ -5,12 +5,12 @@
 # on Docker Hub under this version is skipped, so a stopped or failed run
 # is continued by the same command. A failed service does not stop the
 # others.
-#   cmd/services/index.sh <version> [name...]    push (default: all eleven)
+#   cmd/services/index.sh <version> [name...]    push (default: all twelve)
 #   cmd/services/index.sh status <version>       only the table, nothing is built
 #   FORCE=1 cmd/services/index.sh 1.0.0 clap     build and push again what is there
 #   NO_LATEST=1    only the version tag, latest stays
 #   GPU=1          the GPU builds (<version>-gpu) of clap, demucs, whisper,
-#                  allinone, mert, muq, panns; the other four have none and are left out
+#                  allinone, mert, muq, panns, songformer; the other four have none and are left out
 #   PUSH_TRIES=3   tries of one build
 # The build output of each service goes to a log file (the path is printed).
 # The images redistribute third party model weights: check their licences

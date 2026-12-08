@@ -55,6 +55,11 @@ type Info struct {
 	// their results are in Request.Results (whisper after demucs)
 	After []string
 
+	// AfterAny are alternatives for one thing (the structure of the track
+	// from songformer or allinone), the preferred first: only the first
+	// that is planned is waited for
+	AfterAny []string
+
 	// Audio are the derived files the provider reads, prepared once per
 	// job and shared (documentation and pre-warming)
 	Audio []audio.Spec
@@ -165,6 +170,29 @@ func (a *Results) Useful(name string) *models.ProviderResult {
 	}
 
 	return r
+}
+
+// StructureProviders find the sections of a track, the preferred first.
+var StructureProviders = []string{"songformer", "allinone", "cyanite"}
+
+// StructureLocal are the structure providers of the analyze stage: what a
+// provider that cuts its clip from the chorus names in Info.AfterAny.
+var StructureLocal = []string{"songformer", "allinone"}
+
+// Sections are the sections of the track from the first structure
+// provider that has them; nil when none is known yet.
+func Sections(req *Request) []models.Section {
+	if req == nil || req.Results == nil {
+		return nil
+	}
+
+	for _, name := range StructureProviders {
+		if r := req.Results.Useful(name); r != nil && r.Out != nil && len(r.Out.Structure) > 0 {
+			return r.Out.Structure
+		}
+	}
+
+	return nil
 }
 
 // All is a snapshot of every result.

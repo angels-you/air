@@ -2,17 +2,17 @@
 # services.sh: the local model services of services/ (one container per
 # model) in the docker network air-dev, named air-<name> so the default
 # <NAME>_URL of air reaches them. Containers are read-only, non-root,
-# without capabilities; weights are inside the images, except essentia
-# and muq (volumes air-essentia-models and air-muq-models, see weights).
+# without capabilities; weights are inside the images, except essentia,
+# muq and songformer (volumes air-<name>-models, see weights).
 #   cmd/services.sh build [name...]      build the images (default: all), one at a time
-#   cmd/services.sh weights              download the essentia and muq weights into their volumes
+#   cmd/services.sh weights              download the essentia, muq and songformer weights into their volumes
 #   cmd/services.sh up [name...]         start (default: all)
 #   cmd/services.sh stop [name...]       stop and remove
 #   cmd/services.sh status               state and health of every service
 #   cmd/services.sh push <version> [name...]   the same as cmd/services/index.sh: every image to
 #                                        Docker Hub with the progress (cmd/services/<name>.sh: one)
 # GPU=1 is the GPU mode (NVIDIA, linux/amd64): clap, demucs, whisper,
-# allinone, mert, muq and panns are built with CUDA 12.8 (torch 2.7.1+cu128,
+# allinone, mert, muq, panns and songformer are built with CUDA 12.8 (torch 2.7.1+cu128,
 # whisper on the CUDA 12.8 + cuDNN 9 base), tagged <version>-gpu and started
 # with --gpus all and <NAME>_DEVICE=cuda; librosa, essentia, musicnn and
 # basicpitch are the same CPU images in both modes. The host needs the NVIDIA
@@ -22,8 +22,8 @@
 # The images redistribute third party model weights: check their licences
 # before pushing to a public repository (LICENSES.md).
 # VERSION=dev by default. PUBLISH=1 also publishes each service on
-# 127.0.0.1:20000 ... 20010 for the cmd tools of services/<name>/cmd.
-# All eleven together need about 9 GB idle and up to 16 GB while working:
+# 127.0.0.1:20000 ... 20011 for the cmd tools of services/<name>/cmd.
+# All twelve together need about 12 GB idle and up to 21 GB while working:
 # on a small machine start a subset (cmd/services.sh up librosa clap whisper).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -35,7 +35,7 @@ VERSION=${VERSION:-dev}
 
 # name -> host port with PUBLISH=1
 host()   { case "$1" in librosa) echo 20000 ;; clap) echo 20001 ;; demucs) echo 20002 ;; whisper) echo 20003 ;; essentia) echo 20004 ;;
-                        allinone) echo 20005 ;; musicnn) echo 20006 ;; mert) echo 20007 ;; muq) echo 20008 ;; panns) echo 20009 ;; basicpitch) echo 20010 ;; esac; }
+                        allinone) echo 20005 ;; musicnn) echo 20006 ;; mert) echo 20007 ;; muq) echo 20008 ;; panns) echo 20009 ;; basicpitch) echo 20010 ;; songformer) echo 20011 ;; esac; }
 
 
 # GPU mode: which services have a GPU build, its tag, build args and run flags
@@ -69,7 +69,8 @@ case "$ACTION" in
   weights)
     docker run --rm --platform linux/amd64 -v air-essentia-models:/models -e ESSENTIA_MODELS_DIR=/models/essentia \
       --entrypoint python "angelsyou/air-essentia:$VERSION" download.py
-    docker run --rm -v air-muq-models:/models/muq -e HF_HUB_OFFLINE=0 "angelsyou/air-muq:$VERSION" python -m app.download
+    docker run --rm -v air-muq-models:/models/muq -e HF_HUB_OFFLINE=0 -e HF_HOME=/tmp/hf "angelsyou/air-muq:$VERSION" python -m app.download
+    docker run --rm -v air-songformer-models:/models/songformer -e HF_HUB_OFFLINE=0 -e HF_HOME=/tmp/hf "angelsyou/air-songformer:$VERSION" python -m app.download
     ;;
 
   up)

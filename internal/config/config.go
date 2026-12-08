@@ -95,6 +95,7 @@ type Config struct {
 	Demucs      local.ServiceConfig     `prefix:"DEMUCS_"`
 	Whisper     local.WhisperConfig     `prefix:"WHISPER_"`
 	AllInOne    local.ServiceConfig     `prefix:"ALLINONE_"`
+	SongFormer  local.ServiceConfig     `prefix:"SONGFORMER_"`
 	MusiCNN     local.ServiceConfig     `prefix:"MUSICNN_"`
 	MERT        local.MERTConfig        `prefix:"MERT_"`
 	MuQ         local.MuQConfig         `prefix:"MUQ_"`
@@ -246,8 +247,9 @@ func (a *Config) defaults() {
 	a.Essentia = model(false, "http://air-essentia:8080", "", 300*time.Second)
 	a.CLAP = local.CLAPConfig{ServiceConfig: model(false, "http://air-clap:8080", "laion/larger_clap_music_and_speech", 300*time.Second), Checkpoint: "195c3a3e68faebb3e2088b9a79e79b43ddbda76b", SegmentSeconds: 10, SegmentOverlap: 2, Top: 10}
 	a.Demucs = model(false, "http://air-demucs:8080", "htdemucs", 1500*time.Second)
-	a.Whisper = local.WhisperConfig{ServiceConfig: model(false, "http://air-whisper:8080", "small", 1500*time.Second), ComputeType: "int8", VocalsOnly: true}
+	a.Whisper = local.WhisperConfig{ServiceConfig: model(false, "http://air-whisper:8080", "base", 1500*time.Second), ComputeType: "int8", VocalsOnly: true, Mode: local.WhisperLanguage, InstrumentalSkip: local.WhisperInstrumentalSkip}
 	a.AllInOne = model(false, "http://air-allinone:8090", "harmonix-all", 1800*time.Second)
+	a.SongFormer = model(false, "http://air-songformer:8080", "SongFormer", 900*time.Second)
 	a.MusiCNN = model(false, "http://air-musicnn:8090", "", 300*time.Second)
 	a.MERT = local.MERTConfig{ServiceConfig: model(false, "http://air-mert:8080", "m-a-p/MERT-v1-95M", 300*time.Second), Revision: "12af15fef9d0ac838c3f475bfbbf26d2060dd4f5"}
 	a.MuQ = local.MuQConfig{ServiceConfig: model(false, "http://air-muq:8090", "", 900*time.Second)}

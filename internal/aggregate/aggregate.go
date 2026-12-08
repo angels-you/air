@@ -22,7 +22,7 @@ var (
 	tempoOrder     = []string{"allinone", "essentia", "librosa", "cyanite", "reccobeats"}
 	keyOrder       = []string{"essentia", "cyanite", "librosa"}
 	beatsOrder     = []string{"allinone", "librosa"}
-	structureOrder = []string{"allinone", "cyanite"}
+	structureOrder = []string{"songformer", "allinone", "cyanite"}
 	featuresOrder  = []string{"reccobeats", "cyanite", "essentia"}
 	lyricsOrder    = []string{"whisper", "openai_transcribe", "gemini"}
 )
@@ -449,6 +449,7 @@ func (a *builder) lyrics(summary *models.Summary) {
 	}
 
 	if len(list) == 0 {
+		a.language()
 		return
 	}
 
@@ -490,6 +491,35 @@ func (a *builder) lyrics(summary *models.Summary) {
 	nonNil(&chosen)
 	a.report.Lyrics = &chosen
 	a.prov("lyrics.text", chosen.Provider, "transcription")
+}
+
+// language keeps the language of the vocals when a provider detected it
+// without the words (whisper in the language mode): lyrics with
+// available=false, a language and no text.
+func (a *builder) language() {
+	for _, r := range a.ordered(lyricsOrder) {
+		l := r.Out.Lyrics
+		if l == nil || l.Language == "" {
+			continue
+		}
+
+		only := *l
+		only.Available = false
+		only.Text = ""
+		only.Alternatives = nil
+		if only.Provider == "" {
+			only.Provider = r.Provider
+		}
+		if len(only.Languages) == 0 {
+			only.Languages = []string{only.Language}
+		}
+
+		nonNil(&only)
+		a.report.Lyrics = &only
+		a.prov("lyrics.language", only.Provider, "language_detection")
+
+		return
+	}
 }
 
 // nonNil makes the lists of the lyrics empty instead of null.

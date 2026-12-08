@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/angels-you/air/services/structure"
 )
 
 // TestAnalyze sends raw bytes with the key and reads the answer.
@@ -162,5 +164,51 @@ func TestAnalyzeStems(t *testing.T) {
 	stems.Other = filepath.Join(dir, "missing.wav")
 	if _, err = New(s.URL).AnalyzeStems(context.Background(), stems); err == nil {
 		t.Fatal("missing stem accepted")
+	}
+}
+
+// TestStructure answers the common structure interface over /v1/analyze.
+func TestStructure(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if b, _ := io.ReadAll(r.Body); r.URL.Path != "/v1/analyze" || string(b) != "audio" {
+			t.Errorf("bad request: %s %q", r.URL.Path, b)
+		}
+
+		io.WriteString(w, `{"model":"harmonix-all","version":"3.1.0","device":"cpu","duration":63,"processing_ms":1200,"bpm":120,
+			"beats":[0.5,1.0],"downbeats":[0.5],"beat_positions":[1,2],
+			"segments":[{"start":0,"end":2.5,"label":"start","confidence":0.7},
+			{"start":2.5,"end":30,"label":"Verse","confidence":0.9},
+			{"start":30,"end":60,"label":"chorus"},
+			{"start":60,"end":63,"label":"end"}]}`)
+	}))
+	defer s.Close()
+
+	path := filepath.Join(t.TempDir(), "a.wav")
+	if err := os.WriteFile(path, []byte("audio"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Client is a structure.Recognizer
+	var rec structure.Recognizer = New(s.URL)
+
+	res, err := rec.Structure(context.Background(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if res.Provider != "allinone" || res.Duration != 63 || res.Model != "harmonix-all" || res.Version != "3.1.0" || res.Device != "cpu" || res.ProcessingMS != 1200 {
+		t.Fatalf("%+v", res)
+	}
+
+	// the silence around the music has the label of the interface
+	var labels []string
+	for _, seg := range res.Segments {
+		labels = append(labels, seg.Label)
+	}
+	if strings.Join(labels, " ") != "silence verse chorus silence" {
+		t.Fatalf("%v", labels)
+	}
+	if c := res.Segments[1].Confidence; c == nil || *c != 0.9 || res.Segments[2].Confidence != nil {
+		t.Fatalf("%+v", res.Segments)
 	}
 }
