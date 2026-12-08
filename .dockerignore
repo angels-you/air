@@ -23,6 +23,8 @@ tests/
 # the model services have their own images: air compiles only their Go clients
 services/*/*
 !services/*/client
+# the common structure interface is Go code of the module itself
+!services/structure/*.go
 **/__pycache__
 **/*.pyc
 **/*.test
