@@ -8,7 +8,6 @@ import (
 // measured values next to the summary genre, never merged.
 type Summary struct {
 	Status   models.Status `json:"status"`
-	Kind     string        `json:"kind"`
 	Genre    string        `json:"genre,omitempty"` // summary.genres.primary
 	Moods    []string      `json:"moods,omitempty"` // the first summary moods
 	BPM      *float64      `json:"bpm"`
@@ -16,13 +15,13 @@ type Summary struct {
 	LUFS     *float64      `json:"lufs"`          // integrated
 	Duration *float64      `json:"duration"`      // seconds
 	Short    string        `json:"short,omitempty"`
-	Error    string        `json:"error,omitempty"` // the first job error of a failed report
+	Error    string        `json:"error,omitempty"` // the first error of a failed report
 	Cost     float64       `json:"cost"`            // USD, estimated
 }
 
 // Summarize is the headline of a report.
 func Summarize(res *models.Result) Summary {
-	s := Summary{Status: res.Status, Kind: res.Kind, Cost: res.Cost.Total}
+	s := Summary{Status: res.Status, Cost: res.Cost.Total}
 
 	if t := res.Technical; t != nil {
 		s.Duration = t.Duration
@@ -47,8 +46,13 @@ func Summarize(res *models.Result) Summary {
 		s.Moods = sum.Moods[:min(len(sum.Moods), 3)]
 	}
 
-	if res.Status == models.StatusFailed && len(res.Errors) > 0 && res.Errors[0] != nil {
-		s.Error = res.Errors[0].Message
+	if res.Status == models.StatusFailed {
+		if name, e := res.FirstError(); e != nil {
+			s.Error = e.Message
+			if name != "" {
+				s.Error = name + ": " + e.Message
+			}
+		}
 	}
 
 	return s

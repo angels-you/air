@@ -89,6 +89,18 @@ func validSummary() string {
 		SimilarTracks:  []models.SummarySimilarTrack{}, Language: "en",
 	}
 	data, _ := json.Marshal(s)
+	// the model always answers these keys; the published type omits them when empty
+	var out map[string]any
+	json.Unmarshal(data, &out)
+	for _, k := range []string{"similar_artists", "similar_tracks"} {
+		if _, ok := out[k]; !ok {
+			out[k] = []any{}
+		}
+	}
+	if _, ok := out["lyrics"]; !ok {
+		out["lyrics"] = nil
+	}
+	data, _ = json.Marshal(out)
 	return string(data)
 }
 
@@ -262,8 +274,8 @@ func TestTechnicalProfile(t *testing.T) {
 
 	res := run(t, p, `{"job_id":"t1","id":1,"url":"`+src.URL+`/a.flac","options":{"profile":"technical"}}`)
 
-	if res.Status != models.StatusComplete || res.Kind != "technical_analysis" {
-		t.Fatalf("status %s kind %s errors %+v", res.Status, res.Kind, res.Errors)
+	if res.Status != models.StatusComplete || res.Summary != nil {
+		t.Fatalf("status %s summary %v errors %+v", res.Status, res.Summary, res.Errors)
 	}
 	if oa.responses.Load() != 0 {
 		t.Fatal("the technical profile must not call the summary")
@@ -475,8 +487,8 @@ func TestRefusedSummaryIsPartialMusicReport(t *testing.T) {
 	p.Registry.Register(off{summary}) // off in the configuration
 
 	res := run(t, p, `{"job_id":"t6","url":"`+src.URL+`/a.flac","options":{"profile":"basic","exclude":["chromaprint"]}}`)
-	if res.Status != models.StatusPartial || res.Kind != "music_report" || res.Technical == nil {
-		t.Fatalf("status %s kind %s", res.Status, res.Kind)
+	if res.Status != models.StatusPartial || res.Technical == nil {
+		t.Fatalf("status %s", res.Status)
 	}
 	if oa.responses.Load() != 0 {
 		t.Fatal("a refused summary must not be called")
@@ -515,4 +527,161 @@ func TestProcessFile(t *testing.T) {
 
 	validResult(t, res)
 	noJobFolders(t, temp)
+}
+
+// topKeys are the keys of the published report.
+func topKeys(t *testing.T, res *models.Result) (map[string]json.RawMessage, []byte) {
+	t.Helper()
+	data, err := json.Marshal(res)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(data, &m); err != nil {
+		t.Fatal(err)
+	}
+
+	return m, data
+}
+
+// TestLeanReport: the product report holds each fact once, without the
+// diagnostics, and provider failures are in providers, not in errors.
+func TestLeanReport(t *testing.T) {
+	tone := sine(t, "6")
+	src := files(t, map[string]string{"a.flac": tone})
+	oa := mockOpenAI(t, validSummary())
+	p, temp := setup(t, oa.srv.URL)
+
+	res := run(t, p, `{"job_id":"lean1","url":"`+src.URL+`/a.flac","options":{"profile":"standard","exclude":["chromaprint"]}}`)
+	validResult(t, res)
+
+	top, data := topKeys(t, res)
+	for _, k := range []string{"kind", "highlights", "analyzed", "debug"} {
+		if _, ok := top[k]; ok {
+			t.Errorf("top level key %q must not be published", k)
+		}
+	}
+	for _, k := range []string{"bpm_candidates", "key_readings", "feature_readings", "lyrics_alternatives", "alternatives"} {
+		if strings.Contains(string(data), `"`+k+`"`) {
+			t.Errorf("report holds %q without debug", k)
+		}
+	}
+
+	var m struct {
+		Schema  int                        `json:"schema_version"`
+		Summary map[string]json.RawMessage `json:"summary"`
+		Music   map[string]json.RawMessage `json:"music"`
+		Lyrics  map[string]json.RawMessage `json:"lyrics"`
+		Meta    map[string]json.RawMessage `json:"metadata"`
+	}
+	if err := json.Unmarshal(data, &m); err != nil {
+		t.Fatal(err)
+	}
+	if m.Schema != 2 {
+		t.Errorf("schema_version %d", m.Schema)
+	}
+	for _, k := range []string{"title", "similar_artists", "similar_tracks", "lyrics"} {
+		if _, ok := m.Summary[k]; ok {
+			t.Errorf("summary.%s must not be published", k)
+		}
+	}
+	for _, k := range []string{"structure", "sources", "bpm_candidates", "chords"} {
+		if _, ok := m.Music[k]; ok {
+			t.Errorf("music.%s must not be published", k)
+		}
+	}
+	if _, ok := m.Lyrics["alternatives"]; ok {
+		t.Error("lyrics.alternatives must not be published")
+	}
+	if _, ok := m.Meta["input"]; ok {
+		t.Error("metadata.input must not be published")
+	}
+
+	// the compact providers map
+	for name, st := range res.Providers {
+		raw, _ := json.Marshal(st)
+		var f map[string]json.RawMessage
+		json.Unmarshal(raw, &f)
+		for k := range f {
+			switch k {
+			case "status", "model", "elapsed_ms", "reused", "warnings", "error":
+			default:
+				t.Errorf("providers.%s has the key %q", name, k)
+			}
+		}
+	}
+	if res.Providers["openai_summary"] == nil || res.Providers["openai_summary"].Status != models.StatusComplete || res.Providers["openai_summary"].Model != "test-model" {
+		t.Fatalf("summary state: %+v", res.Providers["openai_summary"])
+	}
+
+	// a failed provider is in providers, not copied into errors
+	if st := res.Providers["librosa"]; st == nil || st.Status != models.StatusUnavailable {
+		t.Fatalf("librosa: %+v", st)
+	}
+	if len(res.Errors) != 0 {
+		t.Fatalf("errors must be job level only: %+v", res.Errors)
+	}
+
+	noJobFolders(t, temp)
+}
+
+// TestDebugBlock: debug is published only with options.debug and holds the
+// full provider results; raw answers need it.
+func TestDebugBlock(t *testing.T) {
+	tone := sine(t, "6")
+	src := files(t, map[string]string{"a.flac": tone})
+	oa := mockOpenAI(t, validSummary())
+	p, _ := setup(t, oa.srv.URL)
+
+	res := run(t, p, `{"job_id":"dbg1","url":"`+src.URL+`/a.flac","options":{"profile":"basic","exclude":["chromaprint"],"debug":true,"raw":true}}`)
+	validResult(t, res)
+
+	if res.Debug == nil {
+		t.Fatal("debug missing")
+	}
+	ff := res.Debug.Providers["ffmpeg"]
+	if ff == nil || ff.Provider != "ffmpeg" || ff.Status != models.StatusComplete || ff.Attempts == 0 || len(ff.Segments) == 0 {
+		t.Fatalf("debug provider: %+v", ff)
+	}
+	if len(res.Debug.Providers) != len(res.Providers) {
+		t.Errorf("debug providers %d, providers %d", len(res.Debug.Providers), len(res.Providers))
+	}
+	if len(res.Debug.Analyzed) == 0 {
+		t.Error("debug.analyzed empty")
+	}
+
+	top, data := topKeys(t, res)
+	var dbg map[string]json.RawMessage
+	if err := json.Unmarshal(top["debug"], &dbg); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := dbg["providers"]; !ok {
+		t.Fatalf("debug keys: %v", dbg)
+	}
+	for _, w := range res.Warnings {
+		if strings.Contains(w, "options.raw needs options.debug") {
+			t.Errorf("raw with debug must not warn: %q", w)
+		}
+	}
+	if len(data) == 0 {
+		t.Fatal("empty report")
+	}
+
+	// the same job without debug: no block, and raw warns
+	res = run(t, p, `{"job_id":"dbg2","url":"`+src.URL+`/a.flac","options":{"profile":"basic","exclude":["chromaprint"],"raw":true}}`)
+	validResult(t, res)
+
+	top, _ = topKeys(t, res)
+	if _, ok := top["debug"]; ok || res.Debug != nil {
+		t.Fatal("debug published without options.debug")
+	}
+
+	warned := false
+	for _, w := range res.Warnings {
+		warned = warned || strings.Contains(w, "options.raw needs options.debug")
+	}
+	if !warned {
+		t.Errorf("no warning for raw without debug: %v", res.Warnings)
+	}
 }

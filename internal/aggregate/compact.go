@@ -31,7 +31,7 @@ func Compact(job *models.Job, rep *Report, results map[string]*models.ProviderRe
 	}
 
 	if m := rep.Music; m != nil {
-		in["music_measured"] = compactMusic(m)
+		in["music_measured"] = compactMusic(m, rep)
 	}
 
 	if len(rep.Structure) > 0 {
@@ -174,7 +174,7 @@ func compactTechnical(t *models.Technical) map[string]any {
 }
 
 // compactMusic keeps the scalar values.
-func compactMusic(m *models.Music) map[string]any {
+func compactMusic(m *models.Music, rep *Report) map[string]any {
 	out := map[string]any{
 		"bpm":            m.BPM,
 		"key":            m.Key,
@@ -184,8 +184,8 @@ func compactMusic(m *models.Music) map[string]any {
 		"spectral_hz":    m.Spectral,
 	}
 
-	if len(m.BPMCandidates) > 1 {
-		out["bpm_readings"] = m.BPMCandidates
+	if len(rep.BPMCandidates) > 1 {
+		out["bpm_readings"] = rep.BPMCandidates
 	}
 
 	if len(m.Stems) > 0 {
@@ -200,6 +200,9 @@ func compactMusic(m *models.Music) map[string]any {
 				continue
 			}
 			small[k] = v
+		}
+		if name == "harmony" && len(rep.KeyReadings) > 0 {
+			small["key_readings"] = rep.KeyReadings
 		}
 		if len(small) > 0 {
 			out[name] = small

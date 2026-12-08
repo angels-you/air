@@ -38,6 +38,14 @@ func validSummary() map[string]any {
 	data, _ := json.Marshal(s)
 	var out map[string]any
 	json.Unmarshal(data, &out)
+
+	// the model always answers these keys; the published type omits them when empty
+	if _, ok := out["similar_tracks"]; !ok {
+		out["similar_tracks"] = []any{}
+	}
+	if _, ok := out["lyrics"]; !ok {
+		out["lyrics"] = nil
+	}
 	return out
 }
 

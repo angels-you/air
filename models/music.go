@@ -6,26 +6,22 @@ import "github.com/angels-you/air/models/section"
 // names its provider in the report provenance; scales of different
 // providers are never mixed.
 type Music struct {
-	BPM           *float64     `json:"bpm"` // beats per minute
-	BPMConfidence *float64     `json:"bpm_confidence"`
-	BPMCandidates []BPMReading `json:"bpm_candidates,omitempty"`
-	Key           *string      `json:"key"`   // C, C#, ... B
-	Scale         *string      `json:"scale"` // major, minor
-	Camelot       *string      `json:"camelot"`
-	TimeSignature *string      `json:"time_signature"`
+	BPM           *float64 `json:"bpm"` // beats per minute
+	BPMConfidence *float64 `json:"bpm_confidence"`
+	Key           *string  `json:"key"`   // C, C#, ... B
+	Scale         *string  `json:"scale"` // major, minor
+	Camelot       *string  `json:"camelot"`
+	TimeSignature *string  `json:"time_signature"`
 
 	Beats     []float64 `json:"beats"`     // seconds
 	Downbeats []float64 `json:"downbeats"` // seconds
-	Chords    []Chord   `json:"chords"`
-	Structure []Section `json:"structure"`
 
-	Features Features         `json:"features"`
-	Spectral Spectral         `json:"spectral"`
-	Rhythm   map[string]any   `json:"rhythm"`
-	Harmony  map[string]any   `json:"harmony"`
-	Melody   map[string]any   `json:"melody"`
-	Stems    map[string]any   `json:"stems,omitempty"`
-	Sources  map[string]Value `json:"sources,omitempty"` // every provider reading of the features
+	Features Features       `json:"features"`
+	Spectral Spectral       `json:"spectral"`
+	Rhythm   map[string]any `json:"rhythm"`
+	Harmony  map[string]any `json:"harmony"`
+	Melody   map[string]any `json:"melody"`
+	Stems    map[string]any `json:"stems,omitempty"`
 }
 
 // BPMReading is one provider tempo; Relation tells how it relates to the
@@ -56,13 +52,6 @@ type Spectral struct {
 	Flatness  *float64 `json:"flatness"`  // 0..1
 }
 
-// Chord is one chord span.
-type Chord struct {
-	Start float64 `json:"start"` // seconds
-	End   float64 `json:"end"`   // seconds
-	Chord string  `json:"chord"`
-}
-
 // Section is one part of the structure.
 type Section struct {
 	Start      float64      `json:"start"` // seconds
@@ -77,15 +66,6 @@ type Value struct {
 	Provider string `json:"provider"`
 	Value    any    `json:"value"`
 	Scale    string `json:"scale,omitempty"`
-}
-
-// Highlight is a notable moment.
-type Highlight struct {
-	Start    float64      `json:"start"` // seconds
-	End      float64      `json:"end"`   // seconds
-	Label    section.Type `json:"label"`
-	Reason   string       `json:"reason,omitempty"`
-	Provider string       `json:"provider,omitempty"`
 }
 
 // Recognition is the identification of a released recording.

@@ -410,6 +410,7 @@ func (a *Server) run(c *check, dir string, info downloader.Info) {
 		Options: models.DefaultOptions(),
 	}
 	j.Options.Profile = c.profile
+	j.Options.Debug = true // the check page is the diagnostics tool
 
 	res := a.Pipeline.ProcessFile(ctx, j, filepath.Join(dir, "upload"), info, c.progress)
 	c.finish(res, c.stopped())
@@ -429,7 +430,7 @@ func (a *Server) cancelled(c *check) *models.Result {
 		Created:       c.created.Unix(),
 		Started:       now,
 		Finished:      now,
-		Providers:     map[string]*models.ProviderResult{},
+		Providers:     map[string]*models.ProviderState{},
 		Warnings:      []string{},
 		Errors:        []*models.ProviderError{models.NewError(models.CodeCancelled, "the check was cancelled", false, nil)},
 	}

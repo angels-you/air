@@ -113,6 +113,9 @@
         "raw": {
           "type": "boolean"
         },
+        "debug": {
+          "type": "boolean"
+        },
         "translate": {
           "type": "boolean"
         },

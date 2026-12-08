@@ -275,7 +275,8 @@
     const s = check.summary || {};
     const t = r.technical || {};
     const m = r.music || {};
-    const sum = r.summary;
+    const sum = r.summary || null;
+    const dbg = r.debug || null;
 
     report.textContent = "";
 
@@ -300,7 +301,7 @@
 
     const meta = el("div", "r-meta");
     for (const x of [
-      words(r.kind || ""),
+      sum ? "music report" : "technical analysis",
       r.profile ? "profile " + r.profile : "",
       r.elapsed_ms ? (r.elapsed_ms / 1000).toFixed(1) + " s" : "",
       "cost " + (usd((r.cost || {}).total) || "$0") + ((r.cost || {}).estimated ? " (estimated)" : ""),
@@ -320,7 +321,7 @@
     const loud = t.loudness || {};
     add(tiles,
       tile("Duration", time(t.duration), t.duration ? num(t.duration, 2) + " s" : null),
-      tile("BPM", num(m.bpm, 1), m.bpm_candidates && m.bpm_candidates.length > 1 ? m.bpm_candidates.length + " readings" : provenance(r, "music.bpm")),
+      tile("BPM", num(m.bpm, 1), dbg && dbg.bpm_candidates && dbg.bpm_candidates.length > 1 ? dbg.bpm_candidates.length + " readings" : provenance(r, "music.bpm")),
       tile("Key", s.key || null, [m.camelot, provenance(r, "music.key")].filter(Boolean).join(" · ") || null),
       tile("Loudness", loud.integrated_lufs != null ? fixed(loud.integrated_lufs, 1) + " LUFS" : null, loud.lra != null ? "LRA " + fixed(loud.lra, 1) + " LU" : null),
       tile("True peak", loud.true_peak_dbtp != null ? fixed(loud.true_peak_dbtp, 1) + " dBTP" : null, loud.sample_peak_dbfs != null ? "sample " + fixed(loud.sample_peak_dbfs, 1) + " dBFS" : null),
@@ -332,17 +333,17 @@
 
     add(report,
       summaryCard(sum, r),
-      musicCard(m, r),
-      structureCard(r.structure && r.structure.length ? r.structure : m.structure, t.duration, r.highlights),
-      lyricsCard(r.lyrics, sum),
+      musicCard(m, r, dbg),
+      structureCard(r.structure, t.duration),
+      lyricsCard(r.lyrics, sum, dbg),
       similarArtists(r.similar_artists, sum),
       similarTracks(r.similar_tracks, sum),
       recognitionCard(r.recognition),
       technicalCard(t),
       vectorsCard(r.embeddings, r.fingerprints),
-      providersCard(r.providers || {}, r.cost || {}),
+      providersCard(r.providers || {}, r.cost || {}, dbg),
       usageCard(r),
-      problemsCard(r.warnings, r.errors),
+      problemsCard(r.warnings, r.errors, r.providers),
     );
   }
 
@@ -418,7 +419,8 @@
     return [words(p.status || ""), e.code ? words(e.code) : "", e.message || ""].filter(Boolean).join(" — ");
   }
 
-  function musicCard(m, r) {
+  function musicCard(m, r, dbg) {
+    dbg = dbg || {};
     const f = m.features || {};
     const bars = el("div", "bars");
     for (const k of ["energy", "danceability", "valence", "acousticness", "instrumentalness", "speechiness", "liveness"]) {
@@ -436,7 +438,6 @@
       ["key", m.key], ["scale", m.scale], ["camelot", m.camelot], ["time signature", m.time_signature],
       ["beats", m.beats && m.beats.length ? m.beats.length + " beats" : null],
       ["downbeats", m.downbeats && m.downbeats.length ? m.downbeats.length + " downbeats" : null],
-      ["chords", m.chords && m.chords.length ? m.chords.slice(0, 16).map((c) => c.chord).join(" ") + (m.chords.length > 16 ? " …" : "") : null],
     ]);
 
     const spectral = kv([
@@ -444,10 +445,10 @@
       ["rolloff", fixed(sp.rolloff, 0), "Hz"], ["flatness", num(sp.flatness, 4)],
     ]);
 
-    const readings = (m.bpm_candidates || []).map((c) => row([[c.provider, "strong"], [num(c.bpm, 2), "num"], words(c.relation || "")]));
+    const readings = (dbg.bpm_candidates || []).map((c) => row([[c.provider, "strong"], [num(c.bpm, 2), "num"], words(c.relation || "")]));
 
     const sources = [];
-    for (const [k, v] of Object.entries(m.sources || {})) {
+    for (const [k, v] of Object.entries(dbg.feature_readings || {})) {
       sources.push(row([[words(k), "strong"], v.provider, value(v.value), v.scale || ""]));
     }
 
@@ -458,12 +459,24 @@
       sub("Spectral", spectral),
       sub("Rhythm", kvMap(m.rhythm)), sub("Harmony", kvMap(m.harmony)), sub("Melody", kvMap(m.melody)), sub("Stems", kvMap(m.stems)),
       sub("Feature sources", table(["feature", "provider", "value", "scale"], sources)),
+      sub("Key readings", objectTable(dbg.key_readings)),
     );
+  }
+
+  // objectTable: a list of flat objects as a table, columns from the keys; a map as key/value rows
+  function objectTable(x) {
+    if (Array.isArray(x)) {
+      const keys = [];
+      for (const o of x) if (isObj(o)) for (const k of Object.keys(o)) if (!keys.includes(k)) keys.push(k);
+      if (!keys.length) return null;
+      return table(keys.map((k) => words(k)), x.filter(isObj).map((o) => row(keys.map((k) => value(o[k]) || ""))));
+    }
+    return kvMap(x);
   }
 
   const COLORS = { intro: "#6d7bbd", verse: "#5bb14f", chorus: "#c98a1b", bridge: "#c77d9c", outro: "#6d7bbd", instrumental: "#4f9aa8", break: "#777", solo: "#c9473f", pre: "#a0b04a", silence: "#333", unknown: "#555" };
 
-  function structureCard(list, duration, highlights) {
+  function structureCard(list, duration) {
     list = list || [];
     const rows = list.map((s) => row([[words(s.label || ""), "strong"], [time(s.start), "num"], [time(s.end), "num"], [num(s.confidence, 2), "num"], s.provider || ""]));
     let line = null;
@@ -478,14 +491,15 @@
       }
     }
 
-    const hl = (highlights || []).map((h) => row([[words(h.label || ""), "strong"], [time(h.start), "num"], [time(h.end), "num"], [h.reason || "", "why"], h.provider || ""]));
+    const hl = list.filter((s) => (s.label || "").toLowerCase() === "chorus").map((h) => row([[time(h.start), "num"], [time(h.end), "num"], [num(h.confidence, 2), "num"], h.provider || ""]));
 
     return card("Structure", null, line,
       table(["section", "start", "end", "confidence", "provider"], rows),
-      sub("Highlights", table(["label", "start", "end", "reason", "provider"], hl)));
+      sub("Choruses", table(["start", "end", "confidence", "provider"], hl)));
   }
 
-  function lyricsCard(l, sum) {
+  function lyricsCard(l, sum, dbg) {
+    const alts = (dbg && dbg.lyrics_alternatives) || [];
     if (!l) return null;
     const sl = (sum && sum.lyrics) || {};
     const info = kv([
@@ -495,7 +509,7 @@
       ["topics", has(l.topics) ? l.topics : sl.topics], ["keywords", has(l.keywords) ? l.keywords : sl.keywords],
       ["source", [l.provider, l.model, l.source].filter(Boolean).join(" · ")],
       ["segments", l.segments && l.segments.length ? l.segments.length : null],
-      ["alternatives", l.alternatives && l.alternatives.length ? l.alternatives.map((a) => a.provider).join(", ") : null],
+      ["alternatives", alts.length ? alts.map((a) => a.provider).join(", ") : null],
     ]);
 
     return card("Lyrics", "transcribed, never completed by AI",
@@ -579,7 +593,8 @@
 
   const ORDER = { complete: 0, partial: 1, failed: 2, timeout: 2, skipped: 3, unavailable: 4, disabled: 5 };
 
-  function providersCard(map, cost) {
+  function providersCard(map, cost, dbg) {
+    const dp = (dbg && dbg.providers) || {};
     const names = Object.keys(map).sort((a, b) => (ORDER[map[a].status] ?? 9) - (ORDER[map[b].status] ?? 9) || a.localeCompare(b));
     const rows = names.map((n) => {
       const p = map[n];
@@ -590,7 +605,7 @@
       return row([
         [n, "strong"],
         el("span", "chip " + cls, p.status),
-        p.kind || "",
+        (dp[n] && dp[n].kind) || "",
         [p.model || "", ""],
         [p.elapsed_ms ? (p.elapsed_ms / 1000).toFixed(1) + " s" : "", "num"],
         [cost.providers && n in cost.providers ? usd(cost.providers[n]) : "", "num"],
@@ -612,11 +627,15 @@
       ));
   }
 
-  function problemsCard(warnings, errors) {
+  function problemsCard(warnings, errors, providers) {
     const w = el("ul", "plain warnings");
     for (const x of warnings || []) w.appendChild(el("li", "", x));
     const e = el("ul", "plain errors");
     for (const x of errors || []) e.appendChild(el("li", "", (x.code ? words(x.code) + ": " : "") + (x.message || "")));
+    for (const [n, p] of Object.entries(providers || {})) {
+      if (!p || !p.error) continue;
+      e.appendChild(el("li", "", n + ": " + (p.error.code ? words(p.error.code) + ": " : "") + (p.error.message || "")));
+    }
     return card("Warnings and errors", null, e.childElementCount ? e : null, w.childElementCount ? w : null);
   }
 

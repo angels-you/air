@@ -63,8 +63,8 @@ type Config struct {
 	Creds    string // path of a credentials file
 	Name     string // connection name, default "air client"
 
-	In        string // NATS_IN, default music.report.in
-	Out       string // NATS_OUT, default music.report.out
+	In        string // NATS_IN of the service, default ai.air.in
+	Out       string // NATS_OUT of the service, default ai.air.out
 	Progress  string // NATS_PROGRESS of the service; no default: Progress needs it set
 	StreamOut string // NATS_STREAM_OUT, default REPORTER_OUT
 

@@ -13,7 +13,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime/debug"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -117,8 +116,8 @@ func (a *Pipeline) run(ctx context.Context, j *models.Job, raw []byte, attempt i
 
 		if a.Metrics != nil {
 			code := ""
-			if res.Status == models.StatusFailed && len(res.Errors) > 0 {
-				code = res.Errors[0].Code
+			if _, e := res.FirstError(); res.Status == models.StatusFailed && e != nil {
+				code = e.Code
 			}
 			a.Metrics.Finished(res.Status, code, time.Since(started))
 		}
@@ -139,10 +138,10 @@ func (a *Pipeline) run(ctx context.Context, j *models.Job, raw []byte, attempt i
 	}
 
 	res.Profile = plan.Profile
-	if !plan.Summary {
-		res.Kind = "technical_analysis"
-	}
 	res.Warnings = append(res.Warnings, plan.Warnings...)
+	if j.Options.Raw && !j.Options.Debug {
+		res.Warnings = append(res.Warnings, "options.raw needs options.debug: raw provider answers are published only in the debug block")
+	}
 
 	dir, err := a.folder(j.JobID)
 	if err != nil {
@@ -405,18 +404,16 @@ func newResult(j *models.Job, started time.Time) *models.Result {
 		UID:            j.UID,
 		Status:         models.StatusFailed,
 		Profile:        j.Options.Profile,
-		Kind:           "music_report",
 		Created:        j.Created,
 		Started:        started.Unix(),
 		Structure:      []models.Section{},
-		Highlights:     []models.Highlight{},
 		SimilarArtists: []models.SimilarArtist{},
 		SimilarTracks:  []models.SimilarTrack{},
 		Embeddings:     []models.Embedding{},
 		Fingerprints:   []models.Fingerprint{},
 		Metadata:       map[string]any{},
 		Provenance:     map[string]models.Provenance{},
-		Providers:      map[string]*models.ProviderResult{},
+		Providers:      map[string]*models.ProviderState{},
 		Cost:           models.CostReport{Currency: "USD", Estimated: true, Providers: map[string]float64{}},
 		Warnings:       []string{},
 		Errors:         []*models.ProviderError{},
@@ -466,14 +463,12 @@ func (a *Pipeline) assemble(res *models.Result, j *models.Job, req *providers.Re
 
 	res.Technical = rep.Technical
 	res.Music = rep.Music
-	res.Summary = summary
+	res.Summary = published(summary)
 	res.Lyrics = rep.Lyrics
 	res.Recognition = rep.Recognition
-	res.Analyzed = rep.Analyzed
 	res.Warnings = append(res.Warnings, rep.Warnings...)
 
 	set(&res.Structure, rep.Structure)
-	set(&res.Highlights, rep.Highlights)
 	set(&res.SimilarArtists, rep.SimilarArtists)
 	set(&res.SimilarTracks, rep.SimilarTracks)
 	set(&res.Fingerprints, rep.Fingerprints)
@@ -489,7 +484,7 @@ func (a *Pipeline) assemble(res *models.Result, j *models.Job, req *providers.Re
 
 	// providers, cost and usage
 	for name, r := range all {
-		res.Providers[name] = r
+		res.Providers[name] = r.State()
 
 		if r.Cost != nil {
 			res.Cost.Providers[name] = r.Cost.Amount
@@ -500,12 +495,6 @@ func (a *Pipeline) assemble(res *models.Result, j *models.Job, req *providers.Re
 
 		if !r.Reused {
 			res.Usage.Add(r.Usage)
-		}
-
-		if r.Error != nil && (r.Status == models.StatusFailed || r.Status == models.StatusTimeout) {
-			e := *r.Error
-			e.Message = name + ": " + e.Message
-			res.Errors = append(res.Errors, &e)
 		}
 	}
 	res.Cost.Total = round6(res.Cost.Total)
@@ -519,7 +508,30 @@ func (a *Pipeline) assemble(res *models.Result, j *models.Job, req *providers.Re
 	}
 
 	res.Status = status(plan, results)
-	sortErrors(res.Errors)
+
+	if o.Debug {
+		res.Debug = &models.Debug{
+			Providers:          all,
+			BPMCandidates:      rep.BPMCandidates,
+			KeyReadings:        rep.KeyReadings,
+			FeatureReadings:    rep.FeatureReadings,
+			LyricsAlternatives: rep.LyricsAlternatives,
+			Analyzed:           rep.Analyzed,
+		}
+	}
+}
+
+// published is the summary of the report: a copy without what the
+// aggregation merged into the similar_* and lyrics blocks.
+func published(s *models.Summary) *models.Summary {
+	if s == nil {
+		return nil
+	}
+
+	c := *s
+	c.Title, c.SimilarArtists, c.SimilarTracks, c.Lyrics = "", nil, nil, nil
+
+	return &c
 }
 
 // embeddings validates every vector (length, NaN, Infinity), normalizes
@@ -594,16 +606,6 @@ func set[T any](dst *[]T, src []T) {
 	if len(src) > 0 {
 		*dst = src
 	}
-}
-
-// sortErrors orders the errors by code then message: stable reports.
-func sortErrors(list []*models.ProviderError) {
-	sort.SliceStable(list, func(i, j int) bool {
-		if list[i].Code != list[j].Code {
-			return list[i].Code < list[j].Code
-		}
-		return list[i].Message < list[j].Message
-	})
 }
 
 // round6 rounds money to a millionth.

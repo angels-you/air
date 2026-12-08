@@ -297,6 +297,7 @@ Published on `NATS_IN` (`music.report.in`):
     "summary": true,
     "lyrics": true,
     "max_cost": 0.1,
+    "debug": false,
     "raw": false
   },
   "meta": {}
@@ -308,7 +309,8 @@ Published on `NATS_IN` (`music.report.in`):
 - Omitted option flags are `true`. A job can ask for less than the configuration allows, never more. `options.providers` cannot enable a provider that the configuration has off, and `options.exclude` removes providers from this job.
 - `options.max_cost` can lower `REPORT_MAX_COST` but not raise it.
 - `technical` may carry Bee's measurements of the same file. AIR reuses them only when their `sha256` matches the downloaded file.
-- `summary: false` makes the report a `technical_analysis` instead of a `music_report`.
+- `summary: false` makes the job a technical analysis instead of a music report: the report has `summary: null`.
+- `options.debug` (default `false`) adds the `debug` block to the report: the full result of every provider and the readings that were compared. `options.raw` needs `debug` too: raw provider answers appear at `debug.providers.<name>.raw`, and only when `RAW_RESULTS=true`. The check page always asks for `debug`.
 
 The full rules are in [schemas/job.json](schemas/job.json) and [models/job.go](models/job.go).
 
@@ -318,52 +320,58 @@ Published on `NATS_OUT` (`music.report.out`) with `Nats-Msg-Id: <job_id>`:
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "job_id": "01KREPORTER0001",
   "id": 12345,
   "uid": 1001,
   "status": "complete",
   "profile": "standard",
-  "kind": "music_report",
   "created": 1796280000,
   "started": 1796280001,
   "finished": 1796280015,
   "elapsed_ms": 14000,
-  "technical": {},
-  "music": {},
   "summary": {},
-  "lyrics": {},
+  "music": {},
   "structure": [],
-  "highlights": [],
+  "lyrics": {},
+  "technical": {},
   "similar_artists": [],
   "similar_tracks": [],
-  "embeddings": [],
-  "fingerprints": [],
   "recognition": {},
   "metadata": {},
+  "embeddings": [],
+  "fingerprints": [],
   "provenance": {},
   "providers": {},
   "report": {},
   "cost": {},
   "usage": {},
   "warnings": [],
-  "errors": []
+  "errors": [],
+  "meta": {},
+  "object": {},
+  "debug": {}
 }
 ```
+
+`schema_version` is 2. `summary` is `null` in a technical analysis. `meta` is the `meta` of the job, `object` is only in a stub of a large report, and `debug` only when the job has `options.debug`.
 
 The blocks are independent:
 
 | Block | Source |
 |---|---|
 | `technical` | ffmpeg/ffprobe measurements: duration, codec, bit depth, LUFS, LRA, true and sample peak, RMS, clipping, DC offset, silence, stereo correlation, embedded metadata. GPT never touches them. |
-| `music` | Algorithmic values (BPM with candidates and half/double-time relation, key, Camelot, features, spectral, stems), each with its provider in `music.sources` |
+| `music` | Algorithmic values: BPM, key, scale, Camelot, time signature, beats, downbeats, features, spectral, rhythm, harmony, melody, stems. The provider of a value is in `provenance`. |
 | `summary` | The OpenAI report: descriptions, genres, moods, vocals (acoustic only), production, activities, tags, uncertainties, contradictions, search text |
-| `lyrics` | The most reliable transcription, with alternatives kept. Never completed by GPT. With Whisper in its default language mode: the language of the vocals only (`available: false`, no text). |
-| `structure`, `highlights` | Sections of the track (`start`, `end`, `label`) from the first structure provider that answered: `songformer`, `allinone`, `cyanite`. `label` is a section type of `models/section`: `intro`, `verse`, `pre`, `chorus`, `bridge`, `instrumental`, `solo`, `break`, `outro`, `silence`, `unknown`. Choruses are the highlights. |
+| `lyrics` | The most reliable transcription. Never completed by GPT. With Whisper in its default language mode: the language of the vocals only (`available: false`, no text). |
+| `structure` | Sections of the track (`start`, `end`, `label`, `confidence`, `provider`) from the first structure provider that answered: `songformer`, `allinone`, `cyanite`. `label` is a section type of `models/section`: `intro`, `verse`, `pre`, `chorus`, `bridge`, `instrumental`, `solo`, `break`, `outro`, `silence`, `unknown`. A chorus is an item with `label: "chorus"`. |
 | `similar_artists`, `similar_tracks` | Each entry has a `method` (`audio_similarity`, `embedding_similarity`, `metadata_similarity`, `catalog_recommendation`, `style_inference`) and its `provider`. GPT suggestions are `style_inference` with `score: null`. |
 | `embeddings` | Vectors per space (`audio`, `audio_segments`, `description`, `lyrics`, `mood`, `search`) with model, dimensions, normalization and hashes. They are validated and never sent to GPT. |
 | `fingerprints`, `recognition` | Chromaprint; AudD and ACRCloud matches |
-| `provenance`, `providers` | The source of each value, and every provider result with status, timing, attempts, usage, cost, warnings and error |
+| `provenance` | The source of each value |
+| `providers` | One short entry per provider: `status`, `model`, `elapsed_ms`, `reused`, `warnings`, `error` (`code`, `message`, `retryable`) |
+| `metadata` | Catalog data only (MusicBrainz and the like) |
+| `debug` | Only with `options.debug`: `providers.<name>` (the full result: kind, adapter and model version, attempts, audio seconds, segments, features, data, usage, cost, raw), `bpm_candidates`, `key_readings`, `feature_readings`, `lyrics_alternatives`, `analyzed` (the fragments that were analyzed) |
 | `cost`, `usage` | Estimated USD per provider and in total (`estimated: true`, never billing); tokens and audio seconds |
 | `report` | Prompt version and SHA-256, schema version and SHA-256, model and response id of the summary |
 
@@ -376,7 +384,9 @@ Status:
 
 Unknown values are `null`, never `0`. The full shape is in [schemas/result.json](schemas/result.json) and [models/result.go](models/result.go).
 
-**Large reports.** When the JSON is larger than the NATS payload limit, AIR first drops raw responses and frame-level arrays. If it is still too large, AIR publishes a stub carrying `object: {bucket, name, size, sha256}` and stores the full report in the Object Store (`NATS_OBJECT_BUCKET`). The same happens when the embeddings are larger than `EMBEDDINGS_MAX_INLINE_BYTES`. Embeddings are never truncated.
+**What is not repeated.** Each fact lives once. Sections are only in `structure`, and the choruses are its items with label `chorus`. Per-provider details and the readings of providers against each other (BPM candidates, key readings, alternative transcriptions) are only in `debug`. A provider failure is only in `providers.<name>.error`; `errors` holds job-level errors. `recognition.matches` appears only when two or more providers answered.
+
+**Large reports.** When the JSON is larger than the NATS payload limit, AIR first drops the `debug` block, then the frame-level arrays (`music.beats`, `music.downbeats`, the words of the lyric lines). If it is still too large, AIR publishes a stub carrying `object: {bucket, name, size, sha256}` and stores the full report in the Object Store (`NATS_OBJECT_BUCKET`). The same happens when the embeddings are larger than `EMBEDDINGS_MAX_INLINE_BYTES`. Embeddings are never truncated.
 
 **Genres.** `summary.genres` names only genres of the reference [prompts/refgenres.txt](prompts/refgenres.txt). The model translates every genre and style the providers found into the keys of the reference; a label that is not in it cannot be returned, because the keys are an enum of the response schema.
 
@@ -394,7 +404,7 @@ Unknown values are `null`, never `0`. The full shape is in [schemas/result.json]
 - The file is one genre per line, `key //iota=1 title{Pop} …`. The key, `title{}` and `#root` are read; a key with dots is a subgenre of the key before its last dot. In a file without `#root` marks every key may be primary. AIR does not start when the file has a broken line, a repeated key or number, more than 1000 genres or more than 15 000 characters of keys (the limits of a response schema).
 - The reference adds about 7 500 input tokens to every summary; it is the same for every job, so the provider can cache part of it.
 - `report.schema_sha256` changes with the reference. Without the file, genres are free normalized tags and `ids` is absent.
-- Provider tags in `providers` keep the labels of their own models.
+- Provider tags in `debug.providers` keep the labels of their own models.
 
 **Progress.** Optional events on core NATS, on the subject of `NATS_PROGRESS`: `{job_id, id, stage, progress, providers_total, providers_complete, providers_failed, updated}`. The key has no default in the code, so nothing is sent until it is set; `cmd/.env.example` sets it to `music.report.progress`. `PROGRESS_ENABLED=false` turns the events off. The value is approximate and never goes down.
 

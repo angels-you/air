@@ -70,17 +70,20 @@ func TestJobOptionsOmitted(t *testing.T) {
 
 func bigResult() *Result {
 	return &Result{
-		SchemaVersion: SchemaVersion, JobID: "j1", ID: 7, UID: 9, Status: StatusComplete, Profile: "standard", Kind: "music_report",
+		SchemaVersion: SchemaVersion, JobID: "j1", ID: 7, UID: 9, Status: StatusComplete, Profile: "standard",
 		Created: 1, Started: 2, Finished: 3, ElapsedMS: 1000,
 		Technical:  &Technical{},
 		Summary:    &Summary{},
 		Music:      &Music{Beats: []float64{0.5, 1}, Downbeats: []float64{0.5}},
 		Lyrics:     &Lyrics{Segments: []LyricsSegment{{Text: "la", Words: []LyricsWord{{Word: "la"}}}}},
 		Embeddings: []Embedding{{Type: EmbeddingAudio, Vector: []float32{1, 2}}},
-		Providers: map[string]*ProviderResult{
-			"a": {Provider: "a", Raw: json.RawMessage(`{"x":1}`)},
+		Providers: map[string]*ProviderState{
+			"a": {Status: StatusComplete},
 			"b": nil,
 		},
+		Debug: &Debug{Providers: map[string]*ProviderResult{
+			"a": {Provider: "a", Raw: json.RawMessage(`{"x":1}`)},
+		}},
 		Report:   &ReportInfo{Model: "m"},
 		Cost:     CostReport{Currency: "USD", Total: 0.01},
 		Usage:    Usage{InputTokens: 10},
@@ -96,8 +99,11 @@ func TestShrink(t *testing.T) {
 		t.Fatal("Shrink dropped nothing")
 	}
 
-	if r.Providers["a"].Raw != nil {
-		t.Error("raw kept")
+	if r.Debug != nil {
+		t.Error("debug kept")
+	}
+	if len(r.Providers) != 2 {
+		t.Error("the providers block must stay")
 	}
 	if len(r.Music.Beats) != 0 || len(r.Music.Downbeats) != 0 || r.Music.Beats == nil {
 		t.Errorf("beats: %v %v", r.Music.Beats, r.Music.Downbeats)
@@ -176,5 +182,35 @@ func TestJobWithoutOptionsKey(t *testing.T) {
 	}
 	if !j.Options.Fingerprint || !j.Options.Technical {
 		t.Errorf("defaults: %+v", j.Options)
+	}
+}
+
+// TestShrinkDebugFirst: the debug block alone is enough to drop, the
+// frame level arrays stay.
+func TestShrinkDebugFirst(t *testing.T) {
+	r := &Result{Debug: &Debug{}, Music: &Music{Beats: []float64{1}}}
+	if !r.Shrink() || r.Debug != nil || len(r.Music.Beats) != 0 {
+		t.Fatalf("debug %v beats %v", r.Debug, r.Music.Beats)
+	}
+
+	r = &Result{Debug: &Debug{}}
+	if !r.Shrink() || r.Debug != nil {
+		t.Fatal("a report with only debug must shrink")
+	}
+}
+
+func TestFirstError(t *testing.T) {
+	r := &Result{Providers: map[string]*ProviderState{
+		"b": {Status: StatusFailed, Error: NewError(CodeProviderError, "b broke", false, nil)},
+		"a": {Status: StatusSkipped, Error: NewError(CodeBudgetExceeded, "no budget", false, nil)},
+		"c": {Status: StatusTimeout, Error: NewError(CodeTimeout, "slow", true, nil)},
+	}}
+	if name, e := r.FirstError(); name != "b" || e.Code != CodeProviderError {
+		t.Errorf("provider error: %s %v", name, e)
+	}
+
+	r.Errors = []*ProviderError{NewError(CodeInvalidJob, "bad", false, nil)}
+	if name, e := r.FirstError(); name != "" || e.Code != CodeInvalidJob {
+		t.Errorf("job error first: %s %v", name, e)
 	}
 }

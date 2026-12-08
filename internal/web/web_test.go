@@ -48,7 +48,6 @@ func (a *fake) ProcessFile(ctx context.Context, j *models.Job, path string, info
 	return &models.Result{
 		JobID:     j.JobID,
 		Status:    models.StatusComplete,
-		Kind:      "music_report",
 		Technical: &models.Technical{Duration: &dur, Size: int64(len(data)), SHA256: info.SHA256, Loudness: &models.Loudness{IntegratedLUFS: &lufs}},
 		Music:     &models.Music{BPM: &bpm, Key: &key, Scale: &scale},
 		Summary:   &models.Summary{Genres: models.SummaryGenres{Primary: "pop"}, Moods: []string{"dreamy", "romantic", "nostalgic", "calm"}},

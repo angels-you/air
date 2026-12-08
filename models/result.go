@@ -1,9 +1,12 @@
 package models
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"sort"
+)
 
 // SchemaVersion of the report.
-const SchemaVersion = 1
+const SchemaVersion = 2
 
 // Result is the report of one job (NATS_OUT), made of independent blocks.
 type Result struct {
@@ -13,42 +16,42 @@ type Result struct {
 	UID           int64  `json:"uid"`
 	Status        Status `json:"status"` // complete, partial, failed, cancelled
 	Profile       string `json:"profile"`
-	Kind          string `json:"kind"` // music_report, or technical_analysis without a summary
 
 	Created   int64 `json:"created"`  // unix seconds of the job
 	Started   int64 `json:"started"`  // unix seconds
 	Finished  int64 `json:"finished"` // unix seconds
 	ElapsedMS int64 `json:"elapsed_ms"`
 
-	Technical      *Technical      `json:"technical"`
-	Music          *Music          `json:"music"`
 	Summary        *Summary        `json:"summary"`
-	Lyrics         *Lyrics         `json:"lyrics"`
+	Music          *Music          `json:"music"`
 	Structure      []Section       `json:"structure"`
-	Highlights     []Highlight     `json:"highlights"`
+	Lyrics         *Lyrics         `json:"lyrics"`
+	Technical      *Technical      `json:"technical"`
 	SimilarArtists []SimilarArtist `json:"similar_artists"`
 	SimilarTracks  []SimilarTrack  `json:"similar_tracks"`
+	Recognition    *Recognition    `json:"recognition"`
+	Metadata       map[string]any  `json:"metadata"` // catalog data: musicbrainz, ...
 	Embeddings     []Embedding     `json:"embeddings"`
 	Fingerprints   []Fingerprint   `json:"fingerprints"`
-	Recognition    *Recognition    `json:"recognition"`
-	Metadata       map[string]any  `json:"metadata"`
 
-	Analyzed   []AnalyzedSegment          `json:"analyzed,omitempty"`
-	Provenance map[string]Provenance      `json:"provenance"`
-	Providers  map[string]*ProviderResult `json:"providers"`
-	Report     *ReportInfo                `json:"report,omitempty"`
+	Provenance map[string]Provenance     `json:"provenance"`
+	Providers  map[string]*ProviderState `json:"providers"`
+	Report     *ReportInfo               `json:"report,omitempty"`
 
 	Cost  CostReport `json:"cost"`
 	Usage Usage      `json:"usage"`
 
 	Warnings []string         `json:"warnings"`
-	Errors   []*ProviderError `json:"errors"`
+	Errors   []*ProviderError `json:"errors"` // job level only; provider failures are in providers
 
 	Meta json.RawMessage `json:"meta,omitempty"`
 
 	// Object is set instead of the blocks when the report is too big for
 	// a NATS message: the full report is in the NATS Object Store
 	Object *ObjectRef `json:"object,omitempty"`
+
+	// Debug is the diagnostics, present only when options.debug is set
+	Debug *Debug `json:"debug,omitempty"`
 
 	// Retryable: a failed job worth another delivery (a network failure
 	// before any paid analysis); never published
@@ -59,16 +62,14 @@ type Result struct {
 	Large bool `json:"-"`
 }
 
-// Shrink drops the optional heavy parts (spec 29): raw provider answers
-// and frame level arrays (beats, downbeats, lyric words). Embeddings and
+// Shrink drops the optional heavy parts (spec 29): the debug block, then
+// frame level arrays (beats, downbeats, lyric words). Embeddings and
 // required blocks stay whole. It reports whether anything was dropped.
 func (a *Result) Shrink() bool {
 	dropped := false
 
-	for _, p := range a.Providers {
-		if p != nil && len(p.Raw) > 0 {
-			p.Raw, dropped = nil, true
-		}
+	if a.Debug != nil {
+		a.Debug, dropped = nil, true
 	}
 
 	if a.Music != nil && (len(a.Music.Beats) > 0 || len(a.Music.Downbeats) > 0) {
@@ -84,7 +85,7 @@ func (a *Result) Shrink() bool {
 	}
 
 	if dropped {
-		a.Warnings = append(a.Warnings, "raw answers and frame level arrays were dropped to fit the NATS payload limit")
+		a.Warnings = append(a.Warnings, "the debug block and frame level arrays were dropped to fit the NATS payload limit")
 	}
 
 	return dropped
@@ -95,12 +96,66 @@ func (a *Result) Shrink() bool {
 func (a *Result) Stub(ref *ObjectRef) *Result {
 	return &Result{
 		SchemaVersion: a.SchemaVersion, JobID: a.JobID, ID: a.ID, UID: a.UID,
-		Status: a.Status, Profile: a.Profile, Kind: a.Kind,
+		Status: a.Status, Profile: a.Profile,
 		Created: a.Created, Started: a.Started, Finished: a.Finished, ElapsedMS: a.ElapsedMS,
 		Report: a.Report, Cost: a.Cost, Usage: a.Usage,
 		Warnings: append(append([]string{}, a.Warnings...), "the report is larger than the NATS payload limit: read it from the object store"),
 		Errors:   a.Errors, Meta: a.Meta, Object: ref,
 	}
+}
+
+// FirstError is the main error of a failed report: the first job level
+// error, else the error of the first failed provider by name (then
+// provider is its name). It is nil without any.
+func (a *Result) FirstError() (provider string, err *ProviderError) {
+	for _, e := range a.Errors {
+		if e != nil {
+			return "", e
+		}
+	}
+
+	names := make([]string, 0, len(a.Providers))
+	for name := range a.Providers {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+
+	for _, name := range names {
+		p := a.Providers[name]
+		if p != nil && p.Error != nil && (p.Status == StatusFailed || p.Status == StatusTimeout) {
+			return name, p.Error
+		}
+	}
+
+	return "", nil
+}
+
+// ProviderState is the compact state of one provider in the report; the
+// full result is in debug.providers.
+type ProviderState struct {
+	Status    Status         `json:"status"`
+	Model     string         `json:"model,omitempty"`
+	ElapsedMS int64          `json:"elapsed_ms"`
+	Reused    bool           `json:"reused,omitempty"` // taken from a previous delivery, not paid again
+	Warnings  []string       `json:"warnings,omitempty"`
+	Error     *ProviderError `json:"error,omitempty"`
+}
+
+// State is the compact state of a provider result.
+func (a *ProviderResult) State() *ProviderState {
+	return &ProviderState{Status: a.Status, Model: a.Model, ElapsedMS: a.ElapsedMS, Reused: a.Reused, Warnings: a.Warnings, Error: a.Error}
+}
+
+// Debug is the diagnostics of a report: the full provider results and the
+// readings the report block did not choose. It never holds the value of a
+// report block twice.
+type Debug struct {
+	Providers          map[string]*ProviderResult `json:"providers"`
+	BPMCandidates      []BPMReading               `json:"bpm_candidates,omitempty"`
+	KeyReadings        []map[string]any           `json:"key_readings,omitempty"`
+	FeatureReadings    map[string]Value           `json:"feature_readings,omitempty"`
+	LyricsAlternatives []Lyrics                   `json:"lyrics_alternatives,omitempty"`
+	Analyzed           []AnalyzedSegment          `json:"analyzed,omitempty"`
 }
 
 // Provenance names the source of one value of the report.

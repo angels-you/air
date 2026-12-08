@@ -2,9 +2,11 @@ package models
 
 // Summary is the human readable and semantic report made by OpenAI from
 // every provider result (schemas/music_summary.json). It never holds
-// measured values.
+// measured values. Title, SimilarArtists, SimilarTracks and Lyrics are part
+// of the model output only: the pipeline merges them into the report blocks
+// and clears them, so they are not published (omitempty).
 type Summary struct {
-	Title              string        `json:"title"`
+	Title              string        `json:"title,omitempty"`
 	Description        Descriptions  `json:"description"`
 	Genres             SummaryGenres `json:"genres"`
 	Moods              []string      `json:"moods"`
@@ -30,11 +32,11 @@ type Summary struct {
 	SearchText         string        `json:"search_text"`
 
 	// suggestions of the model: marked style_inference, never scored
-	SimilarArtists []SummarySimilarArtist `json:"similar_artists"`
-	SimilarTracks  []SummarySimilarTrack  `json:"similar_tracks"`
+	SimilarArtists []SummarySimilarArtist `json:"similar_artists,omitempty"`
+	SimilarTracks  []SummarySimilarTrack  `json:"similar_tracks,omitempty"`
 
 	// lyrics analysis, only when lyrics were supplied
-	Lyrics *SummaryLyrics `json:"lyrics"`
+	Lyrics *SummaryLyrics `json:"lyrics,omitempty"`
 
 	Language string `json:"language"`
 }

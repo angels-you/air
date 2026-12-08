@@ -385,7 +385,7 @@ func (a *Consumer) decode(msg jetstream.Msg) (*models.Job, bool) {
 		now := time.Now().Unix()
 		res := &models.Result{
 			SchemaVersion: models.SchemaVersion, JobID: head.JobID, ID: number(head.ID), UID: number(head.UID),
-			Status: models.StatusFailed, Kind: "music_report", Started: now, Finished: now,
+			Status: models.StatusFailed, Started: now, Finished: now,
 			Warnings: []string{},
 			Errors:   []*models.ProviderError{models.NewError(models.CodeInvalidJob, "the job does not match the model", false, nil)},
 		}

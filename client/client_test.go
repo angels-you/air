@@ -66,7 +66,8 @@ func start(t *testing.T, s *service, mutate func(*config.NATS)) *client.Client {
 		close(done)
 	}()
 
-	c, err := client.New(ctx, client.Config{URL: cfg.URL, Progress: cfg.Progress})
+	// the subjects of the service: its defaults are not those of the client
+	c, err := client.New(ctx, client.Config{URL: cfg.URL, In: cfg.In, Out: cfg.Out, Progress: cfg.Progress})
 	if err != nil {
 		t.Fatal(err)
 	}

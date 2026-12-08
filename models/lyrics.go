@@ -20,9 +20,6 @@ type Lyrics struct {
 	Provider      string          `json:"provider"`
 	Model         string          `json:"model"`
 	Source        string          `json:"source"` // vocals or original
-
-	// Alternatives are the other transcriptions, kept as they came
-	Alternatives []Lyrics `json:"alternatives,omitempty"`
 }
 
 // LyricsSegment is one timed line.

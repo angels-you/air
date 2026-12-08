@@ -380,6 +380,18 @@ func validSummary() string {
 		SimilarArtists: []models.SummarySimilarArtist{}, SimilarTracks: []models.SummarySimilarTrack{},
 	}
 	data, _ := json.Marshal(s)
+	// the model always answers these keys; the published type omits them when empty
+	var out map[string]any
+	json.Unmarshal(data, &out)
+	for _, k := range []string{"similar_artists", "similar_tracks"} {
+		if _, ok := out[k]; !ok {
+			out[k] = []any{}
+		}
+	}
+	if _, ok := out["lyrics"]; !ok {
+		out["lyrics"] = nil
+	}
+	data, _ = json.Marshal(out)
 	return string(data)
 }
 
@@ -589,7 +601,7 @@ func TestSummaryFailures(t *testing.T) {
 	}{
 		{"refusal", answer("completed", map[string]any{"type": "refusal", "refusal": "I cannot help"}, ""), models.CodeRefusal},
 		{"incomplete", answer("incomplete", map[string]any{"type": "output_text", "text": `{"title":`}, `,"incomplete_details":{"reason":"max_output_tokens"}`), models.CodeIncomplete},
-		{"schema violation extra", answer("completed", map[string]any{"type": "output_text", "text": strings.Replace(validSummary(), `{"title"`, `{"score":0.9,"title"`, 1)}, ""), models.CodeSchemaViolation},
+		{"schema violation extra", answer("completed", map[string]any{"type": "output_text", "text": strings.Replace(validSummary(), `{"`, `{"score":0.9,"`, 1)}, ""), models.CodeSchemaViolation},
 		{"schema violation missing", answer("completed", map[string]any{"type": "output_text", "text": `{"title":"x"}`}, ""), models.CodeSchemaViolation},
 		{"not json", answer("completed", map[string]any{"type": "output_text", "text": `here is your summary`}, ""), models.CodeSchemaViolation},
 		{"empty", answer("completed", map[string]any{"type": "output_text", "text": ""}, ""), models.CodeBadResponse},

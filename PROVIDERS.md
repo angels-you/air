@@ -21,7 +21,7 @@ There is no approval list: a provider you enable runs. AIR does not check a prov
 
 Deleting a remote file is not proof that no derived data is kept.
 
-Raw provider answers go into a report only when the job sets `options.raw` and `RAW_RESULTS=true`.
+Raw provider answers go into a report only when the job sets `options.debug` and `options.raw` (they appear at `debug.providers.<name>.raw`) and `RAW_RESULTS=true`.
 
 ## State of every provider
 

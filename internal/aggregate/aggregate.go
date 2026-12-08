@@ -15,7 +15,6 @@ import (
 	"github.com/angels-you/air/internal/embeddings"
 	"github.com/angels-you/air/internal/similarity"
 	"github.com/angels-you/air/models"
-	"github.com/angels-you/air/models/section"
 )
 
 // Preferences: for each value, the providers in order of trust.
@@ -34,7 +33,6 @@ type Report struct {
 	Music          *models.Music
 	Lyrics         *models.Lyrics
 	Structure      []models.Section
-	Highlights     []models.Highlight
 	SimilarArtists []models.SimilarArtist
 	SimilarTracks  []models.SimilarTrack
 	Embeddings     []models.Embedding
@@ -42,8 +40,14 @@ type Report struct {
 	Recognition    *models.Recognition
 	Metadata       map[string]any
 	Provenance     map[string]models.Provenance
-	Analyzed       []models.AnalyzedSegment
 	Warnings       []string
+
+	// what the report blocks did not choose; the debug block publishes them
+	Analyzed           []models.AnalyzedSegment
+	BPMCandidates      []models.BPMReading
+	KeyReadings        []map[string]any
+	FeatureReadings    map[string]models.Value
+	LyricsAlternatives []models.Lyrics
 }
 
 // Options of the aggregation.
@@ -63,7 +67,7 @@ type Options struct {
 
 // Build aggregates the results. summary may be nil.
 func Build(job *models.Job, results map[string]*models.ProviderResult, summary *models.Summary, o Options) *Report {
-	r := &Report{Provenance: map[string]models.Provenance{}, Metadata: map[string]any{}}
+	r := &Report{Provenance: map[string]models.Provenance{}, Metadata: map[string]any{}, FeatureReadings: map[string]models.Value{}}
 	b := &builder{job: job, results: results, report: r, o: o}
 
 	b.technical()
@@ -153,12 +157,9 @@ func (a *builder) music() {
 	m := &models.Music{
 		Beats:     []float64{},
 		Downbeats: []float64{},
-		Chords:    []models.Chord{},
-		Structure: []models.Section{},
 		Rhythm:    map[string]any{},
 		Harmony:   map[string]any{},
 		Melody:    map[string]any{},
-		Sources:   map[string]models.Value{},
 	}
 
 	a.tempo(m)
@@ -167,10 +168,6 @@ func (a *builder) music() {
 	a.features(m)
 	a.spectral(m)
 	a.stems(m)
-
-	if len(m.Sources) == 0 {
-		m.Sources = nil
-	}
 
 	a.report.Music = m
 }
@@ -192,14 +189,14 @@ func (a *builder) tempo(m *models.Music) {
 			m.BPM = chosen
 			m.BPMConfidence = number(r.Features, "bpm_confidence")
 			a.prov("music.bpm", r.Provider, method(r, "beat_tracking"))
-			m.BPMCandidates = append(m.BPMCandidates, models.BPMReading{Provider: r.Provider, BPM: v, Relation: "same"})
+			a.report.BPMCandidates = append(a.report.BPMCandidates, models.BPMReading{Provider: r.Provider, BPM: v, Relation: "same"})
 			continue
 		}
 
-		m.BPMCandidates = append(m.BPMCandidates, models.BPMReading{Provider: r.Provider, BPM: math.Round(*bpm*10) / 10, Relation: Relation(*chosen, *bpm)})
+		a.report.BPMCandidates = append(a.report.BPMCandidates, models.BPMReading{Provider: r.Provider, BPM: math.Round(*bpm*10) / 10, Relation: Relation(*chosen, *bpm)})
 	}
 
-	for _, c := range m.BPMCandidates {
+	for _, c := range a.report.BPMCandidates {
 		if c.Relation == "different" {
 			a.report.Warnings = append(a.report.Warnings, fmt.Sprintf("tempo: %s reads %.1f bpm against %.1f bpm", c.Provider, c.BPM, *chosen))
 		}
@@ -327,7 +324,7 @@ func (a *builder) descriptors(m *models.Music) {
 		keys = append(keys, reading)
 	}
 	if len(keys) > 1 {
-		m.Harmony["key_readings"] = keys
+		a.report.KeyReadings = keys
 	}
 
 	// essentia gives the chord vocabulary of the track without a timeline
@@ -357,7 +354,7 @@ func (a *builder) take(block map[string]any, path string, keys []string, from []
 }
 
 // features: every 0..1 descriptor from one provider of the same scale;
-// the other readings stay in Sources.
+// the other readings stay in FeatureReadings.
 func (a *builder) features(m *models.Music) {
 	f := &m.Features
 	fields := map[string]**float64{
@@ -395,7 +392,7 @@ func (a *builder) features(m *models.Music) {
 				continue
 			}
 
-			m.Sources[k+"."+r.Provider] = models.Value{Provider: r.Provider, Value: *v, Scale: scale}
+			a.report.FeatureReadings[k+"."+r.Provider] = models.Value{Provider: r.Provider, Value: *v, Scale: scale}
 		}
 	}
 }
@@ -464,12 +461,9 @@ func (a *builder) lyrics(summary *models.Summary) {
 
 	chosen := *list[best]
 	chosen.Available = true
-	chosen.Alternatives = nil
 	for i, l := range list {
 		if i != best {
-			alt := *l
-			alt.Alternatives = nil
-			chosen.Alternatives = append(chosen.Alternatives, alt)
+			a.report.LyricsAlternatives = append(a.report.LyricsAlternatives, *l)
 		}
 	}
 
@@ -507,7 +501,6 @@ func (a *builder) language() {
 		only := *l
 		only.Available = false
 		only.Text = ""
-		only.Alternatives = nil
 		if only.Provider == "" {
 			only.Provider = r.Provider
 		}
@@ -542,10 +535,9 @@ func nonNil(l *models.Lyrics) {
 	}
 }
 
-// structure comes from one structure analyzer; choruses are highlights.
+// structure comes from one structure analyzer.
 func (a *builder) structure() {
 	a.report.Structure = []models.Section{}
-	a.report.Highlights = []models.Highlight{}
 
 	if !a.o.WantStructure {
 		return
@@ -559,14 +551,6 @@ func (a *builder) structure() {
 		for _, s := range r.Out.Structure {
 			s.Provider = r.Provider
 			a.report.Structure = append(a.report.Structure, s)
-
-			if s.Label == section.Chorus {
-				a.report.Highlights = append(a.report.Highlights, models.Highlight{Start: s.Start, End: s.End, Label: section.Chorus, Provider: r.Provider})
-			}
-		}
-
-		if a.report.Music != nil {
-			a.report.Music.Structure = a.report.Structure
 		}
 
 		a.prov("structure", r.Provider, "structure_analysis")
@@ -690,7 +674,8 @@ func (a *builder) fingerprints() {
 	}
 }
 
-// recognition: the first match, every provider answer kept.
+// recognition: the first match; every provider answer is kept when two or
+// more providers answered.
 func (a *builder) recognition() {
 	var all []models.Recognition
 	for _, r := range a.ordered([]string{"acrcloud", "audd"}) {
@@ -717,27 +702,20 @@ func (a *builder) recognition() {
 		out = models.Recognition{Matched: false}
 	}
 
-	out.Matches = all
+	// every answer side by side only when two providers answered
+	out.Matches = nil
+	if len(all) > 1 {
+		out.Matches = all
+	}
 	a.report.Recognition = &out
 	if out.Matched {
 		a.prov("recognition", out.Provider, "audio_fingerprint")
 	}
 }
 
-// metadata: the job, the embedded tags and the catalogs.
+// metadata: the catalogs.
 func (a *builder) metadata() {
 	md := a.report.Metadata
-	j := a.job
-
-	input := map[string]any{"artist": j.Artist, "title": j.Title}
-	if j.Album != "" {
-		input["album"] = j.Album
-	}
-	if j.ISRC != "" {
-		input["isrc"] = j.ISRC
-	}
-	input["unreleased"] = j.Unreleased
-	md["input"] = input
 
 	for _, r := range a.ordered([]string{"musicbrainz"}) {
 		if len(r.Out.Metadata) > 0 {

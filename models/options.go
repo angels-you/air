@@ -18,7 +18,8 @@ type Options struct {
 	AudioEmbeddings bool `json:"audio_embeddings"`
 	TextEmbeddings  bool `json:"text_embeddings"`
 	Fingerprint     bool `json:"fingerprint"`
-	Raw             bool `json:"raw"`
+	Raw             bool `json:"raw"`       // raw provider answers; published only with debug
+	Debug           bool `json:"debug"`     // the debug block of the report; false when omitted
 	Translate       bool `json:"translate"` // lyrics translation into REPORT_LANGUAGE
 
 	MaxCost  float64 `json:"max_cost"` // USD, 0: REPORT_MAX_COST

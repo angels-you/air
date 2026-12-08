@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "title": "AIR report (NATS_OUT)",
   "type": "object",
   "required": [
@@ -10,23 +10,21 @@
     "uid",
     "status",
     "profile",
-    "kind",
     "created",
     "started",
     "finished",
     "elapsed_ms",
-    "technical",
-    "music",
     "summary",
-    "lyrics",
+    "music",
     "structure",
-    "highlights",
+    "lyrics",
+    "technical",
     "similar_artists",
     "similar_tracks",
-    "embeddings",
-    "fingerprints",
     "recognition",
     "metadata",
+    "embeddings",
+    "fingerprints",
     "provenance",
     "providers",
     "cost",
@@ -36,7 +34,7 @@
   ],
   "properties": {
     "schema_version": {
-      "const": 1
+      "const": 2
     },
     "job_id": {
       "type": "string",
@@ -59,12 +57,6 @@
     "profile": {
       "type": "string"
     },
-    "kind": {
-      "enum": [
-        "music_report",
-        "technical_analysis"
-      ]
-    },
     "created": {
       "type": "integer"
     },
@@ -78,7 +70,7 @@
       "type": "integer",
       "minimum": 0
     },
-    "technical": {
+    "summary": {
       "type": [
         "object",
         "null"
@@ -90,17 +82,46 @@
         "null"
       ]
     },
-    "summary": {
-      "type": [
-        "object",
-        "null"
-      ]
+    "structure": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "enum": [
+              "intro",
+              "verse",
+              "bridge",
+              "chorus",
+              "pre",
+              "outro",
+              "instrumental",
+              "solo",
+              "break",
+              "silence",
+              "unknown"
+            ]
+          }
+        }
+      }
     },
     "lyrics": {
       "type": [
         "object",
         "null"
       ]
+    },
+    "technical": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "similar_artists": {
+      "type": "array"
+    },
+    "similar_tracks": {
+      "type": "array"
     },
     "recognition": {
       "type": [
@@ -113,37 +134,6 @@
         "object",
         "null"
       ]
-    },
-    "structure": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "label": {
-            "enum": ["intro","verse","bridge","chorus","pre","outro","instrumental","solo","break","silence","unknown"]
-          }
-        }
-      }
-    },
-    "highlights": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "label": {
-            "enum": ["intro","verse","bridge","chorus","pre","outro","instrumental","solo","break","silence","unknown"]
-          }
-        }
-      }
-    },
-    "similar_artists": {
-      "type": "array"
-    },
-    "similar_tracks": {
-      "type": "array"
-    },
-    "fingerprints": {
-      "type": "array"
     },
     "embeddings": {
       "type": "array",
@@ -179,10 +169,74 @@
         }
       }
     },
+    "fingerprints": {
+      "type": "array"
+    },
     "provenance": {
       "type": "object"
     },
     "providers": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "status",
+          "elapsed_ms"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "enum": [
+              "pending",
+              "running",
+              "complete",
+              "partial",
+              "failed",
+              "timeout",
+              "skipped",
+              "disabled",
+              "unavailable"
+            ]
+          },
+          "model": {
+            "type": "string"
+          },
+          "elapsed_ms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reused": {
+            "type": "boolean"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "error": {
+            "type": "object",
+            "required": [
+              "code",
+              "message",
+              "retryable"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "retryable": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    },
+    "report": {
       "type": "object"
     },
     "cost": {
@@ -228,6 +282,7 @@
         ]
       }
     },
+    "meta": {},
     "object": {
       "type": "object",
       "required": [
@@ -236,6 +291,35 @@
         "size",
         "sha256"
       ]
+    },
+    "debug": {
+      "type": "object",
+      "required": [
+        "providers"
+      ],
+      "properties": {
+        "providers": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object"
+          }
+        },
+        "bpm_candidates": {
+          "type": "array"
+        },
+        "key_readings": {
+          "type": "array"
+        },
+        "feature_readings": {
+          "type": "object"
+        },
+        "lyrics_alternatives": {
+          "type": "array"
+        },
+        "analyzed": {
+          "type": "array"
+        }
+      }
     }
   }
 }

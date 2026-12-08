@@ -70,12 +70,12 @@ func TestTempoOrderNoAveraging(t *testing.T) {
 	}
 
 	want := []models.BPMReading{{Provider: "librosa", BPM: 120, Relation: "same"}, {Provider: "reccobeats", BPM: 60.2, Relation: "half_time"}, {Provider: "zeta", BPM: 97, Relation: "different"}}
-	if len(m.BPMCandidates) != len(want) {
-		t.Fatalf("candidates = %+v", m.BPMCandidates)
+	if len(rep.BPMCandidates) != len(want) {
+		t.Fatalf("candidates = %+v", rep.BPMCandidates)
 	}
 	for i := range want {
-		if m.BPMCandidates[i] != want[i] {
-			t.Errorf("candidate %d = %+v, want %+v", i, m.BPMCandidates[i], want[i])
+		if rep.BPMCandidates[i] != want[i] {
+			t.Errorf("candidate %d = %+v, want %+v", i, rep.BPMCandidates[i], want[i])
 		}
 	}
 	if len(rep.Warnings) != 1 || !strings.Contains(rep.Warnings[0], "zeta") {
@@ -91,8 +91,8 @@ func TestTempoOrderNoAveraging(t *testing.T) {
 	if *rep.Music.BPM != 60 || rep.Provenance["music.bpm"].Provider != "allinone" || rep.Provenance["music.bpm"].Method != "all_in_one" {
 		t.Errorf("allinone first: %v %+v", *rep.Music.BPM, rep.Provenance["music.bpm"])
 	}
-	if rep.Music.BPMCandidates[1].Relation != "double_time" {
-		t.Errorf("librosa relation = %+v", rep.Music.BPMCandidates[1])
+	if rep.BPMCandidates[1].Relation != "double_time" {
+		t.Errorf("librosa relation = %+v", rep.BPMCandidates[1])
 	}
 }
 
@@ -139,8 +139,8 @@ func TestKeyAndFeatures(t *testing.T) {
 	if m.Features.Valence == nil || *m.Features.Valence != 0.9 || rep.Provenance["music.features.valence"].Provider != "other" {
 		t.Errorf("valence from a non-unit scale was used: %v", m.Features.Valence)
 	}
-	if v, ok := m.Sources["energy.cyanite"]; !ok || v.Scale != "percent" || v.Value != 55.0 {
-		t.Errorf("other readings kept in sources: %+v", m.Sources)
+	if v, ok := rep.FeatureReadings["energy.cyanite"]; !ok || v.Scale != "percent" || v.Value != 55.0 {
+		t.Errorf("other readings kept in feature readings: %+v", rep.FeatureReadings)
 	}
 	if m.Spectral.Centroid == nil || *m.Spectral.Centroid != 2100.5 || m.Spectral.Bandwidth != nil {
 		t.Errorf("spectral = %+v", m.Spectral)
@@ -161,8 +161,8 @@ func TestLyricsChoice(t *testing.T) {
 	if l == nil || l.Provider != "openai_transcribe" || l.Text != "la la la" || !l.Available {
 		t.Fatalf("lyrics = %+v", l)
 	}
-	if len(l.Alternatives) != 1 || l.Alternatives[0].Provider != "whisper" || l.Alternatives[0].Text != "la la" {
-		t.Errorf("alternatives = %+v", l.Alternatives)
+	if alt := rep.LyricsAlternatives; len(alt) != 1 || alt[0].Provider != "whisper" || alt[0].Text != "la la" {
+		t.Errorf("alternatives = %+v", rep.LyricsAlternatives)
 	}
 	if l.Summary != "about singing" || l.Text != "la la la" || rep.Provenance["lyrics.summary"].Provider != "openai_summary" {
 		t.Error("summary analysis merged, words untouched")
@@ -275,8 +275,8 @@ func TestStructureRecognitionMetadata(t *testing.T) {
 	if rep.Technical == nil || rep.Technical.Format != "flac" || rep.Provenance["technical"].Provider != "ffmpeg" {
 		t.Error("technical")
 	}
-	if len(rep.Structure) != 2 || rep.Structure[1].Provider != "allinone" || len(rep.Highlights) != 1 || rep.Highlights[0].Label != "chorus" {
-		t.Errorf("structure = %+v highlights %+v", rep.Structure, rep.Highlights)
+	if len(rep.Structure) != 2 || rep.Structure[1].Provider != "allinone" {
+		t.Errorf("structure = %+v", rep.Structure)
 	}
 	if len(rep.Music.Beats) != 2 || len(rep.Music.Downbeats) != 1 || rep.Provenance["music.beats"].Provider != "allinone" {
 		t.Error("beats")
@@ -284,7 +284,12 @@ func TestStructureRecognitionMetadata(t *testing.T) {
 	if rep.Recognition == nil || !rep.Recognition.Matched || rep.Recognition.Provider != "audd" || len(rep.Recognition.Matches) != 2 {
 		t.Errorf("recognition = %+v", rep.Recognition)
 	}
-	if rep.Metadata["musicbrainz"] == nil || rep.Metadata["input"].(map[string]any)["isrc"] != "USX" {
+	// one answer: no matches list
+	one := Build(&models.Job{}, map[string]*models.ProviderResult{"audd": results["audd"]}, nil, all())
+	if one.Recognition == nil || !one.Recognition.Matched || one.Recognition.Matches != nil {
+		t.Errorf("one answer: %+v", one.Recognition)
+	}
+	if rep.Metadata["musicbrainz"] == nil || rep.Metadata["input"] != nil {
 		t.Errorf("metadata = %v", rep.Metadata)
 	}
 	if len(rep.Analyzed) != 1 || rep.Analyzed[0].Label != "allinone:start" {
@@ -294,8 +299,8 @@ func TestStructureRecognitionMetadata(t *testing.T) {
 	// songformer outranks allinone for the sections; the beats stay with allinone
 	results["songformer"] = ok("songformer", nil, &models.Outputs{Structure: []models.Section{{Start: 0, End: 12, Label: "intro"}, {Start: 12, End: 30, Label: "verse"}, {Start: 30, End: 40, Label: "chorus"}}})
 	rep = Build(&models.Job{}, results, nil, all())
-	if len(rep.Structure) != 3 || rep.Structure[0].Provider != "songformer" || len(rep.Highlights) != 1 || rep.Highlights[0].Start != 30 {
-		t.Errorf("songformer first: %+v highlights %+v", rep.Structure, rep.Highlights)
+	if len(rep.Structure) != 3 || rep.Structure[0].Provider != "songformer" {
+		t.Errorf("songformer first: %+v", rep.Structure)
 	}
 	if rep.Provenance["music.beats"].Provider != "allinone" || len(rep.Music.Beats) != 2 {
 		t.Error("beats with songformer")
@@ -456,8 +461,8 @@ func TestDescriptors(t *testing.T) {
 	if m.Harmony["dissonance"] != 0.49 || m.Harmony["harmonic_ratio"] != 0.74 || m.Harmony["chords_summary"] == nil {
 		t.Fatalf("harmony = %v", m.Harmony)
 	}
-	if readings, _ := m.Harmony["key_readings"].([]map[string]any); len(readings) != 3 {
-		t.Fatalf("key readings = %v", m.Harmony["key_readings"])
+	if len(rep.KeyReadings) != 3 || m.Harmony["key_readings"] != nil {
+		t.Fatalf("key readings = %v, in harmony %v", rep.KeyReadings, m.Harmony["key_readings"])
 	}
 	if m.Melody["note_count"] != 2962.0 || m.Melody["pitch_min_note"] != "E1" {
 		t.Fatalf("melody = %v", m.Melody)
@@ -466,11 +471,15 @@ func TestDescriptors(t *testing.T) {
 		t.Fatalf("stems = %v", m.Stems)
 	}
 
-	c := compactMusic(m)
+	c := compactMusic(m, rep)
 	if mel, _ := c["melody"].(map[string]any); mel["note_count"] == nil || mel["pitch_class_histogram"] != nil {
 		t.Fatalf("compact melody = %v", c["melody"])
 	}
 	if h, _ := c["harmony"].(map[string]any); h["chroma_mean"] != nil {
 		t.Fatalf("compact harmony keeps chroma: %v", h)
+	}
+	// the model still gets every key reading next to the harmony values
+	if h, _ := c["harmony"].(map[string]any); len(h["key_readings"].([]map[string]any)) != 3 {
+		t.Fatalf("compact harmony lost the key readings: %v", h)
 	}
 }
