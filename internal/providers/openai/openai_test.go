@@ -462,7 +462,7 @@ func withGenres(primary string, secondary, related []string) string {
 }
 
 func TestSummaryGenreReference(t *testing.T) {
-	text := withGenres("pop.synth", []string{"pop.dream", "pop.synth", "pop.dream"}, []string{"alternative.shoegaze", "pop.dream"})
+	text := withGenres("pop", []string{"pop.synth", "pop", "pop.synth"}, []string{"alternative.shoegaze", "pop.synth"})
 	s := mock(t, func(w http.ResponseWriter, r *http.Request, b []byte) {
 		io.WriteString(w, answer("completed", map[string]any{"type": "output_text", "text": text}, ""))
 	})
@@ -475,10 +475,10 @@ func TestSummaryGenreReference(t *testing.T) {
 	// the keys of the reference with their numbers, none repeated
 	g := r.Out.Summary.Genres
 	ids, _ := json.Marshal(g.IDs)
-	if g.Primary != "pop.synth" || len(g.Secondary) != 1 || g.Secondary[0] != "pop.dream" || len(g.Related) != 1 || g.Related[0] != "alternative.shoegaze" {
+	if g.Primary != "pop" || len(g.Secondary) != 1 || g.Secondary[0] != "pop.synth" || len(g.Related) != 1 || g.Related[0] != "alternative.shoegaze" {
 		t.Errorf("genres = %+v", g)
 	}
-	if g.IDs == nil || g.IDs.Primary != 2 || len(g.IDs.Secondary) != 1 || g.IDs.Secondary[0] != 3 || len(g.IDs.Related) != 1 || g.IDs.Related[0] < 1 {
+	if g.IDs == nil || g.IDs.Primary != 1 || len(g.IDs.Secondary) != 1 || g.IDs.Secondary[0] != 2 || len(g.IDs.Related) != 1 || g.IDs.Related[0] < 1 {
 		t.Errorf("ids = %s", ids)
 	}
 	if len(r.Data["genres_sha256"].(string)) != 64 {
@@ -501,6 +501,9 @@ func TestSummaryGenreReference(t *testing.T) {
 						Genre struct {
 							Enum []string `json:"enum"`
 						} `json:"genre"`
+						Root struct {
+							Enum []string `json:"enum"`
+						} `json:"genre_root"`
 					} `json:"$defs"`
 					Properties struct {
 						Genres struct {
@@ -518,11 +521,20 @@ func TestSummaryGenreReference(t *testing.T) {
 		t.Errorf("enum = %d", len(enum))
 	}
 
+	// the primary genre is a genre family: the #root keys only
+	roots := req.Text.Format.Schema.Defs.Root.Enum
+	if len(roots) < 10 || len(roots) >= len(enum) || roots[0] != "pop" || strings.Contains(strings.Join(roots, " "), ".") || strings.Contains(" "+strings.Join(roots, " ")+" ", " other ") {
+		t.Errorf("roots = %v", roots)
+	}
+
 	p := req.Text.Format.Schema.Properties.Genres.Properties
-	if len(p["primary"]) != 1 || p["primary"]["$ref"] != "#/$defs/genre" || p["secondary"]["items"].(map[string]any)["$ref"] != "#/$defs/genre" || p["related"]["items"].(map[string]any)["$ref"] != "#/$defs/genre" {
+	if len(p["primary"]) != 1 || p["primary"]["$ref"] != "#/$defs/genre_root" || p["secondary"]["items"].(map[string]any)["$ref"] != "#/$defs/genre" || p["related"]["items"].(map[string]any)["$ref"] != "#/$defs/genre" {
 		t.Errorf("genres schema = %v", p)
 	}
 
+	if !strings.Contains(req.Instructions, "only values of genres.primary: pop, rock, ") {
+		t.Error("the root genres are not in the instructions")
+	}
 	if !strings.Contains(req.Instructions, "Genre reference") || !strings.Contains(req.Instructions, "\npop.synth = Synth Pop\n") || !strings.HasSuffix(req.Instructions, "other = Other") {
 		t.Error("the reference is not in the instructions")
 	}
@@ -539,9 +551,13 @@ func TestSummaryGenreReference(t *testing.T) {
 func TestSummaryGenreNotInReference(t *testing.T) {
 	for _, text := range []string{
 		withGenres("synthpop", []string{}, []string{}),
-		withGenres("pop.synth", []string{"Synth Pop"}, []string{}),
-		withGenres("pop.synth", []string{}, []string{"dream_pop"}),
+		withGenres("pop", []string{"Synth Pop"}, []string{}),
+		withGenres("pop", []string{}, []string{"dream_pop"}),
 		withGenres("", []string{}, []string{}),
+		// a subgenre is never the primary genre
+		withGenres("pop.synth", []string{}, []string{}),
+		withGenres("rnb.contemporary", []string{"pop.soul"}, []string{}),
+		withGenres("other", []string{}, []string{}),
 	} {
 		s := mock(t, func(w http.ResponseWriter, r *http.Request, b []byte) {
 			io.WriteString(w, answer("completed", map[string]any{"type": "output_text", "text": text}, ""))

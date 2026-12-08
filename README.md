@@ -382,16 +382,16 @@ Unknown values are `null`, never `0`. The full shape is in [schemas/result.json]
 
 ```json
 "genres": {
-  "primary": "pop.synth",
-  "secondary": ["pop.dream", "indie.electronic"],
+  "primary": "pop",
+  "secondary": ["pop.synth", "pop.dream", "indie.electronic"],
   "related": ["alternative.newwave", "alternative.shoegaze"],
-  "ids": {"primary": 2, "secondary": [3, 303], "related": [208, 204]}
+  "ids": {"primary": 1, "secondary": [2, 3, 303], "related": [208, 204]}
 }
 ```
 
-- `primary` is the one genre that fits best, `secondary` the other genres heard in the track, `related` the neighbouring genres for discovery. A key appears once.
+- `primary` is the genre family of the whole track: always one of the genres marked `#root` in the file (`pop`, `rock`, `rnb` …), never a subgenre. `secondary` holds the specific genres heard in the track, strongest first, and `related` the neighbouring genres for discovery. A key appears once.
 - `ids` are the numbers of the keys: the `iota` of a line, or the number of the line before plus one. They follow the order of the file, so the consumer needs the same file; the keys do not change when lines are added.
-- The file is one genre per line, `key //iota=1 title{Pop} …`. The key and `title{}` go to the model; a key with dots is a subgenre of the key before its last dot. AIR does not start when the file has a broken line, a repeated key or number, more than 1000 genres or more than 15 000 characters of keys (the limits of a response schema).
+- The file is one genre per line, `key //iota=1 title{Pop} …`. The key, `title{}` and `#root` are read; a key with dots is a subgenre of the key before its last dot. In a file without `#root` marks every key may be primary. AIR does not start when the file has a broken line, a repeated key or number, more than 1000 genres or more than 15 000 characters of keys (the limits of a response schema).
 - The reference adds about 7 500 input tokens to every summary; it is the same for every job, so the provider can cache part of it.
 - `report.schema_sha256` changes with the reference. Without the file, genres are free normalized tags and `ids` is absent.
 - Provider tags in `providers` keep the labels of their own models.

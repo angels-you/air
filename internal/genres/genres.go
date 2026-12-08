@@ -8,7 +8,8 @@
 // The key before "//" is what the summary returns; a key with dots is a
 // subgenre of the key before its last dot. The number of a genre is its
 // iota, or the number of the line before plus one. title{} is the name
-// shown to the model. The other marks (#root, r1{}, spotify{}, apple{},
+// shown to the model. #root marks a genre family: the primary genre of a
+// track is always one of them. The other marks (r1{}, spotify{}, apple{},
 // a1{}) belong to the catalog and are not read here.
 package genres
 
@@ -37,6 +38,7 @@ type Genre struct {
 	Key   string
 	ID    int
 	Title string
+	Root  bool // #root: a genre family, a value of the primary genre
 }
 
 // Reference is the parsed file.
@@ -51,6 +53,7 @@ var (
 	reLine   = regexp.MustCompile(`^([a-z0-9_]+(?:\.[a-z0-9_]+)*)\s*//(.*)$`)
 	reNumber = regexp.MustCompile(`\biota=(\d+)`)
 	reTitle  = regexp.MustCompile(`\btitle\{([^}]*)\}`)
+	reRoot   = regexp.MustCompile(`(^|\s)#root(\s|$)`)
 )
 
 // Load reads the reference file.
@@ -102,7 +105,7 @@ func Parse(data []byte) (*Reference, error) {
 			return nil, fmt.Errorf("genres: line %d: %s has the number %d of %s", n, key, id, used[id])
 		}
 
-		g := Genre{Key: key, ID: id, Title: key}
+		g := Genre{Key: key, ID: id, Title: key, Root: reRoot.MatchString(meta)}
 		if t := reTitle.FindStringSubmatch(meta); t != nil && strings.TrimSpace(t[1]) != "" {
 			g.Title = strings.TrimSpace(t[1])
 		}
@@ -139,6 +142,23 @@ func (a *Reference) Keys() []string {
 	return out
 }
 
+// Roots are the keys marked #root, in the order of the file: the genre
+// families. Every key when the file marks none.
+func (a *Reference) Roots() []string {
+	out := []string{}
+	for _, g := range a.List {
+		if g.Root {
+			out = append(out, g.Key)
+		}
+	}
+
+	if len(out) == 0 {
+		return a.Keys()
+	}
+
+	return out
+}
+
 // ID is the number of a key.
 func (a *Reference) ID(key string) (int, bool) {
 	id, ok := a.ids[key]
@@ -156,4 +176,9 @@ func (a *Reference) Text() string {
 	}
 
 	return strings.TrimSpace(b.String())
+}
+
+// RootsText is the list of the genre families for the model.
+func (a *Reference) RootsText() string {
+	return strings.Join(a.Roots(), ", ")
 }

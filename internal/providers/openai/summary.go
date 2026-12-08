@@ -68,13 +68,19 @@ type Summary struct {
 }
 
 // UseGenres makes the keys of the reference the only values of
-// genres.primary, secondary and related: an enum of the response schema
-// the model cannot leave, and the list with the titles in the
-// instructions. Called once, before the first job.
+// genres.secondary and related, and its #root keys the only values of
+// genres.primary: enums of the response schema the model cannot leave,
+// and the list with the titles in the instructions. Called once, before
+// the first job.
 func (a *Summary) UseGenres(ref *genres.Reference) error {
 	keys := make([]any, len(ref.List))
 	for i, g := range ref.List {
 		keys[i] = g.Key
+	}
+
+	roots := []any{}
+	for _, k := range ref.Roots() {
+		roots = append(roots, k)
 	}
 
 	// a $ref stands alone: strict schemas take no keywords beside it
@@ -98,7 +104,8 @@ func (a *Summary) UseGenres(ref *genres.Reference) error {
 		}
 
 		defs["genre"] = map[string]any{"type": "string", "enum": keys}
-		gp["primary"], gp["secondary"], gp["related"] = one(), list(), list()
+		defs["genre_root"] = map[string]any{"type": "string", "enum": roots}
+		gp["primary"], gp["secondary"], gp["related"] = map[string]any{"$ref": "#/$defs/genre_root"}, list(), list()
 
 		return nil
 	})
@@ -108,6 +115,7 @@ func (a *Summary) UseGenres(ref *genres.Reference) error {
 
 	a.schema, a.genres = s, ref
 	a.instructions = a.prompt.Text + "\n\nGenre reference\n\n" +
+		"Root genres, the only values of genres.primary: " + ref.RootsText() + ".\n\n" +
 		"One genre per line: key = title. A key with dots is a subgenre of the key before its last dot.\n\n" + ref.Text()
 
 	return nil

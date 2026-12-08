@@ -37,6 +37,20 @@ func TestReferenceFile(t *testing.T) {
 		}
 	}
 
+	// the genre families: top keys marked #root, without other
+	roots := a.Roots()
+	if len(roots) < 10 || roots[0] != "pop" || roots[1] != "rock" {
+		t.Errorf("roots = %v", roots)
+	}
+	for _, k := range roots {
+		if strings.Contains(k, ".") || k == "other" {
+			t.Errorf("%s is not a genre family", k)
+		}
+	}
+	if !strings.HasPrefix(a.RootsText(), "pop, rock, ") {
+		t.Errorf("roots text = %.40s", a.RootsText())
+	}
+
 	text := a.Text()
 	if !strings.HasPrefix(text, "pop = Pop\npop.synth = Synth Pop\n") || strings.Contains(text, "iota") || strings.Contains(text, "Madonna") {
 		t.Errorf("text = %.80s", text)
@@ -49,7 +63,7 @@ func TestParse(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	want := []Genre{{"rock", 100, "Rock"}, {"rock.hard", 101, "Hard Rock"}, {"rock.soft", 102, "rock.soft"}, {"jazz", 1500, "Jazz"}}
+	want := []Genre{{"rock", 100, "Rock", true}, {"rock.hard", 101, "Hard Rock", false}, {"rock.soft", 102, "rock.soft", false}, {"jazz", 1500, "Jazz", false}}
 	if len(a.List) != len(want) {
 		t.Fatalf("list = %+v", a.List)
 	}
@@ -57,6 +71,16 @@ func TestParse(t *testing.T) {
 		if a.List[i] != g {
 			t.Errorf("%d = %+v, want %+v", i, a.List[i], g)
 		}
+	}
+
+	if r := a.Roots(); len(r) != 1 || r[0] != "rock" {
+		t.Errorf("roots = %v", r)
+	}
+
+	// a file without #root: every key may be primary
+	b, _ := Parse([]byte("rock //title{Rock}\nrock.hard //title{Hard Rock #root}\n"))
+	if r := b.Roots(); len(r) != 2 {
+		t.Errorf("roots without marks = %v", r)
 	}
 }
 
