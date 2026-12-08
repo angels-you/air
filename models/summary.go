@@ -49,11 +49,22 @@ type Descriptions struct {
 	Vibe       string `json:"vibe"`
 }
 
-// SummaryGenres are normalized genre tags.
+// SummaryGenres are keys of the genre reference (prompts/refgenres.txt)
+// such as pop.synth; free normalized tags when no reference is loaded.
 type SummaryGenres struct {
 	Primary   string   `json:"primary"`
 	Secondary []string `json:"secondary"`
 	Related   []string `json:"related"`
+
+	// the numbers of the keys in the reference, set by the service
+	IDs *GenreIDs `json:"ids,omitempty"`
+}
+
+// GenreIDs are the reference numbers of the genres, in their order.
+type GenreIDs struct {
+	Primary   int   `json:"primary"`
+	Secondary []int `json:"secondary"`
+	Related   []int `json:"related"`
 }
 
 // Vocals are acoustic descriptions of the voice: never an identity.

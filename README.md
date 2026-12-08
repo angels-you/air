@@ -378,6 +378,24 @@ Unknown values are `null`, never `0`. The full shape is in [schemas/result.json]
 
 **Large reports.** When the JSON is larger than the NATS payload limit, AIR first drops raw responses and frame-level arrays. If it is still too large, AIR publishes a stub carrying `object: {bucket, name, size, sha256}` and stores the full report in the Object Store (`NATS_OBJECT_BUCKET`). The same happens when the embeddings are larger than `EMBEDDINGS_MAX_INLINE_BYTES`. Embeddings are never truncated.
 
+**Genres.** `summary.genres` names only genres of the reference [prompts/refgenres.txt](prompts/refgenres.txt). The model translates every genre and style the providers found into the keys of the reference; a label that is not in it cannot be returned, because the keys are an enum of the response schema.
+
+```json
+"genres": {
+  "primary": "pop.synth",
+  "secondary": ["pop.dream", "indie.electronic"],
+  "related": ["alternative.newwave", "alternative.shoegaze"],
+  "ids": {"primary": 2, "secondary": [3, 303], "related": [208, 204]}
+}
+```
+
+- `primary` is the one genre that fits best, `secondary` the other genres heard in the track, `related` the neighbouring genres for discovery. A key appears once.
+- `ids` are the numbers of the keys: the `iota` of a line, or the number of the line before plus one. They follow the order of the file, so the consumer needs the same file; the keys do not change when lines are added.
+- The file is one genre per line, `key //iota=1 title{Pop} …`. The key and `title{}` go to the model; a key with dots is a subgenre of the key before its last dot. AIR does not start when the file has a broken line, a repeated key or number, more than 1000 genres or more than 15 000 characters of keys (the limits of a response schema).
+- The reference adds about 7 500 input tokens to every summary; it is the same for every job, so the provider can cache part of it.
+- `report.schema_sha256` changes with the reference. Without the file, genres are free normalized tags and `ids` is absent.
+- Provider tags in `providers` keep the labels of their own models.
+
 **Progress.** Optional events on core NATS, on the subject of `NATS_PROGRESS`: `{job_id, id, stage, progress, providers_total, providers_complete, providers_failed, updated}`. The key has no default in the code, so nothing is sent until it is set; `cmd/.env.example` sets it to `music.report.progress`. `PROGRESS_ENABLED=false` turns the events off. The value is approximate and never goes down.
 
 ## Profiles
@@ -584,11 +602,12 @@ cmd/test.sh        # go vet and go test -race -count=1 ./...
 | `internal/downloader`, `internal/security` | The download of the source file; redaction of secrets and presigned URLs |
 | `internal/pricing` | Prices from `config/pricing.json`, cost of usage, atomic budget reservations |
 | `internal/embeddings`, `internal/similarity`, `internal/schema` | Vector checks; artist and track dedupe; JSON Schema validator |
+| `internal/genres` | The genre reference of the summary (`prompts/refgenres.txt`) |
 | `internal/health`, `internal/metrics`, `internal/logx` | `/health`, `/ready`, `/providers`, `/metrics`; Prometheus counters; redacting slog |
 | `internal/web` | The check page and its API |
 | `services/<name>/` | One local model each: Python server, Dockerfile, Go client (`client/`), command line tool (`cmd/`), README |
 | `config/` | `profiles.json`, `pricing.json` |
-| `prompts/` | `music_reporter.md` (summary system prompt), `audio_analysis.md`, tag vocabularies (`genres.json` …) |
+| `prompts/` | `music_reporter.md` (summary system prompt), `audio_analysis.md`, `refgenres.txt` (the genre reference of the summary), tag vocabularies (`genres.json` …) |
 | `schemas/` | `job.json`, `result.json`, `music_summary.json`, `audio_analysis.json`, `provider_result.json` |
 | `docker-compose.yml`, `docker-compose.gpu.yml` | NATS, `air` and the model services; the GPU override |
 

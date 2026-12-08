@@ -14,6 +14,7 @@ import (
 
 	"github.com/angels-you/air/internal/aggregate"
 	"github.com/angels-you/air/internal/audio"
+	"github.com/angels-you/air/internal/genres"
 	"github.com/angels-you/air/internal/providers"
 	"github.com/angels-you/air/internal/schema"
 	"github.com/angels-you/air/models"
@@ -425,6 +426,144 @@ func TestSummaryOK(t *testing.T) {
 	}
 	if strings.Contains(s.bodies[0], "presigned") || strings.Contains(s.bodies[0], "s3.example.com") {
 		t.Error("the presigned url went to the model")
+	}
+}
+
+// refSummary is the summary with the genre reference of prompts/.
+func refSummary(t *testing.T, url string) *Summary {
+	t.Helper()
+	ref, err := genres.Load(filepath.Join(root, "prompts/refgenres.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	a := newSummary(t, url)
+	a.Vocabulary = map[string][]string{"genres": {"synthpop"}, "moods": {"calm"}}
+
+	_, _, before := a.PromptInfo()
+	err = a.UseGenres(ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, after := a.PromptInfo(); after == before || len(after) != 64 {
+		t.Error("the schema hash does not tell the reference")
+	}
+
+	return a
+}
+
+// withGenres is validSummary with other genres.
+func withGenres(primary string, secondary, related []string) string {
+	var s map[string]any
+	json.Unmarshal([]byte(validSummary()), &s)
+	s["genres"] = map[string]any{"primary": primary, "secondary": secondary, "related": related}
+	data, _ := json.Marshal(s)
+	return string(data)
+}
+
+func TestSummaryGenreReference(t *testing.T) {
+	text := withGenres("pop.synth", []string{"pop.dream", "pop.synth", "pop.dream"}, []string{"alternative.shoegaze", "pop.dream"})
+	s := mock(t, func(w http.ResponseWriter, r *http.Request, b []byte) {
+		io.WriteString(w, answer("completed", map[string]any{"type": "output_text", "text": text}, ""))
+	})
+
+	r, err := refSummary(t, s.srv.URL).Analyze(context.Background(), summaryRequest())
+	if err != nil || r.Status != models.StatusComplete {
+		t.Fatalf("result = %+v %v", r, err)
+	}
+
+	// the keys of the reference with their numbers, none repeated
+	g := r.Out.Summary.Genres
+	ids, _ := json.Marshal(g.IDs)
+	if g.Primary != "pop.synth" || len(g.Secondary) != 1 || g.Secondary[0] != "pop.dream" || len(g.Related) != 1 || g.Related[0] != "alternative.shoegaze" {
+		t.Errorf("genres = %+v", g)
+	}
+	if g.IDs == nil || g.IDs.Primary != 2 || len(g.IDs.Secondary) != 1 || g.IDs.Secondary[0] != 3 || len(g.IDs.Related) != 1 || g.IDs.Related[0] < 1 {
+		t.Errorf("ids = %s", ids)
+	}
+	if len(r.Data["genres_sha256"].(string)) != 64 {
+		t.Error("the reference is not in the provenance")
+	}
+
+	// the request: the keys as an enum, the list in the instructions,
+	// no free genre labels
+	var req struct {
+		Instructions string `json:"instructions"`
+		Input        []struct {
+			Content []struct {
+				Text string `json:"text"`
+			} `json:"content"`
+		} `json:"input"`
+		Text struct {
+			Format struct {
+				Schema struct {
+					Defs struct {
+						Genre struct {
+							Enum []string `json:"enum"`
+						} `json:"genre"`
+					} `json:"$defs"`
+					Properties struct {
+						Genres struct {
+							Properties map[string]map[string]any `json:"properties"`
+						} `json:"genres"`
+					} `json:"properties"`
+				} `json:"schema"`
+			} `json:"format"`
+		} `json:"text"`
+	}
+	json.Unmarshal([]byte(s.bodies[0]), &req)
+
+	enum := req.Text.Format.Schema.Defs.Genre.Enum
+	if len(enum) < 500 || enum[0] != "pop" || enum[1] != "pop.synth" {
+		t.Errorf("enum = %d", len(enum))
+	}
+
+	p := req.Text.Format.Schema.Properties.Genres.Properties
+	if len(p["primary"]) != 1 || p["primary"]["$ref"] != "#/$defs/genre" || p["secondary"]["items"].(map[string]any)["$ref"] != "#/$defs/genre" || p["related"]["items"].(map[string]any)["$ref"] != "#/$defs/genre" {
+		t.Errorf("genres schema = %v", p)
+	}
+
+	if !strings.Contains(req.Instructions, "Genre reference") || !strings.Contains(req.Instructions, "\npop.synth = Synth Pop\n") || !strings.HasSuffix(req.Instructions, "other = Other") {
+		t.Error("the reference is not in the instructions")
+	}
+
+	var payload struct {
+		Vocabulary map[string][]string `json:"normalization_vocabulary"`
+	}
+	json.Unmarshal([]byte(req.Input[0].Content[0].Text), &payload)
+	if payload.Vocabulary["genres"] != nil || len(payload.Vocabulary["moods"]) != 1 {
+		t.Errorf("vocabulary = %v", payload.Vocabulary)
+	}
+}
+
+func TestSummaryGenreNotInReference(t *testing.T) {
+	for _, text := range []string{
+		withGenres("synthpop", []string{}, []string{}),
+		withGenres("pop.synth", []string{"Synth Pop"}, []string{}),
+		withGenres("pop.synth", []string{}, []string{"dream_pop"}),
+		withGenres("", []string{}, []string{}),
+	} {
+		s := mock(t, func(w http.ResponseWriter, r *http.Request, b []byte) {
+			io.WriteString(w, answer("completed", map[string]any{"type": "output_text", "text": text}, ""))
+		})
+
+		r, err := refSummary(t, s.srv.URL).Analyze(context.Background(), summaryRequest())
+		if err != nil || r.Status != models.StatusFailed || r.Error.Code != models.CodeSchemaViolation || r.Out != nil && r.Out.Summary != nil {
+			t.Errorf("a genre outside the reference went through: %+v %v", r, err)
+		}
+	}
+}
+
+func TestSummaryWithoutReference(t *testing.T) {
+	r, err, s := runSummary(t, answer("completed", map[string]any{"type": "output_text", "text": withGenres("synthpop", []string{"dream_pop"}, []string{})}, ""))
+	if err != nil || r.Status != models.StatusComplete {
+		t.Fatalf("result = %+v %v", r, err)
+	}
+	if g := r.Out.Summary.Genres; g.Primary != "synthpop" || g.IDs != nil || r.Data["genres_sha256"] != nil {
+		t.Errorf("genres = %+v", g)
+	}
+	if strings.Contains(s.bodies[0], "$defs") || strings.Contains(s.bodies[0], "pop.synth = Synth Pop") {
+		t.Error("a reference went to the model")
 	}
 }
 

@@ -33,6 +33,7 @@ import (
 	"github.com/angels-you/air/internal/audio"
 	"github.com/angels-you/air/internal/config"
 	"github.com/angels-you/air/internal/downloader"
+	"github.com/angels-you/air/internal/genres"
 	"github.com/angels-you/air/internal/health"
 	"github.com/angels-you/air/internal/jobs"
 	"github.com/angels-you/air/internal/logx"
@@ -265,6 +266,22 @@ func (a *app) register() error {
 
 		a.summary = openai.NewSummary(cfg.OpenAI, prompt, s, lang, agg, m)
 		a.summary.Vocabulary = vocabulary(cfg.PromptsDir)
+
+		// the genre reference: with it a report names only its genres
+		ref := filepath.Join(cfg.PromptsDir, "refgenres.txt")
+		if exists(ref) {
+			g, err := genres.Load(ref)
+			if err != nil {
+				return err
+			}
+
+			err = a.summary.UseGenres(g)
+			if err != nil {
+				return err
+			}
+
+			a.log.Info("air: genre reference", "genres", len(g.List), "sha256", g.SHA256[:12])
+		}
 	}
 
 	// the prompt and schema of the audio models

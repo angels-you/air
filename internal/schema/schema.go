@@ -56,6 +56,31 @@ func Parse(data []byte) (*Schema, error) {
 	return &Schema{root: root, raw: data, sha256: hex.EncodeToString(sum[:]), patterns: map[string]*regexp.Regexp{}}, nil
 }
 
+// Edit is a copy of the schema changed by f: the summary schema with the
+// genre reference as an enum. Its hash is the hash of the changed document.
+func (a *Schema) Edit(f func(root map[string]any) error) (*Schema, error) {
+	var root map[string]any
+
+	dec := json.NewDecoder(bytes.NewReader(a.raw))
+	dec.UseNumber()
+	err := dec.Decode(&root)
+	if err != nil {
+		return nil, fmt.Errorf("schema: %w", err)
+	}
+
+	err = f(root)
+	if err != nil {
+		return nil, fmt.Errorf("schema: %w", err)
+	}
+
+	data, err := json.Marshal(root)
+	if err != nil {
+		return nil, fmt.Errorf("schema: %w", err)
+	}
+
+	return Parse(data)
+}
+
 // SHA256 of the schema file.
 func (a *Schema) SHA256() string {
 	return a.sha256

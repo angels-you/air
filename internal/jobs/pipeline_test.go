@@ -298,7 +298,7 @@ func TestMusicReport(t *testing.T) {
 	if len(res.Summary.Moods) != 1 {
 		t.Fatalf("moods not cleaned: %v", res.Summary.Moods)
 	}
-	if res.Report == nil || res.Report.PromptVersion != "1.0.0" || res.Report.ResponseID != "resp_test" || len(res.Report.PromptSHA256) != 64 {
+	if res.Report == nil || res.Report.PromptVersion != "1.1.0" || res.Report.ResponseID != "resp_test" || len(res.Report.PromptSHA256) != 64 {
 		t.Fatalf("report info: %+v", res.Report)
 	}
 

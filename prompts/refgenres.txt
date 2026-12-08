@@ -1,0 +1,671 @@
+package genres
+
+// type=int16 name=Genre
+
+// POP 1–99
+pop                                    //iota=1 title{Pop} #root r1{100,200,300,500,1100,1400} spotify{Pop} apple{Pop} a1{Madonna, Michael Jackson}
+pop.synth                              //title{Synth Pop} r1{5,208,400,418,419,500,3003} a1{Pet Shop Boys, Depeche Mode}
+pop.dream                              //title{Dream Pop} r1{200,204,212,213,300,424,2700,2707} a1{Beach House, Cocteau Twins}
+pop.art                                //title{Art Pop} r1{24,25,112} a1{Björk, Kate Bush}
+pop.electro                            //title{Electro Pop} r1{2,20,208,400,500} a1{Lady Gaga, Ellie Goulding}
+pop.indie                              //title{Indie Pop} r1{14,200,207,300,301,307,308} a1{Clairo, Belle and Sebastian}
+pop.kpop                               //title{K-Pop} r1{8,9,12,305,1108} apple{K-Pop} a1{BTS, BLACKPINK}
+pop.jpop                               //title{J-Pop} r1{7,9,12,125,126,3003,3004} apple{J-Pop} a1{Utada Hikaru, YOASOBI}
+pop.cpop                               //title{C-Pop} r1{7,8,10,11,12} a1{Jay Chou, Jolin Tsai}
+pop.cpop.mandarin                      //title{Mandopop} r1{9,11} a1{JJ Lin, Jay Chou}
+pop.cpop.cantonese                     //title{Cantopop} r1{9,10} a1{Eason Chan, Anita Mui}
+pop.tpop                               //title{T-Pop} r1{7,8,9} a1{4EVE, Three Man Down}
+pop.city                               //title{City Pop} r1{127,1304,2515,2516} a1{Mariya Takeuchi, Tatsuro Yamashita}
+pop.bedroom                            //title{Bedroom Pop} r1{6,307,308} a1{Clairo, beabadoobee}
+pop.chamber                            //title{Chamber Pop} r1{16,2613} a1{Rufus Wainwright, The Divine Comedy}
+pop.baroque                            //title{Baroque Pop} r1{15,2613} a1{The Beach Boys, The Left Banke}
+pop.dance                              //title{Dance Pop} r1{30,500,502,518,609,1400,2109} a1{Dua Lipa, Kylie Minogue}
+pop.teen                               //title{Teen Pop} r1{21,30} a1{Britney Spears, One Direction}
+pop.power                              //title{Power Pop} r1{27,29} a1{Big Star, Cheap Trick}
+pop.hyperpop                           //title{Hyperpop} r1{5} a1{100 gecs, SOPHIE}
+pop.bubblegum                          //title{Bubblegum Pop} r1{18,30,3303,3304} a1{Aqua, The Archies}
+pop.soft                               //title{Soft Pop} r1{36,3204} a1{Norah Jones, Carpenters}
+pop.dark                               //title{Dark Pop} r1{24,1102} a1{Billie Eilish, BANKS}
+pop.alt                        //title{Alternative Pop} r1{4,23,25,112,1102} a1{Lorde, Halsey}
+pop.prog                        //title{Progressive Pop} r1{4,24,112} a1{Kate Bush, Supertramp}
+pop.psy                        //title{Psychedelic Pop} r1{105,424,1205,1301} a1{MGMT, The Zombies}
+pop.rock                               //title{Pop Rock} r1{19,29,100} a1{Maroon 5, OneRepublic}
+pop.soul                               //title{Pop Soul} r1{1101,1206} a1{Adele, Sam Smith}
+pop.punk                               //title{Pop Punk} r1{19,27,100,1800,1804,2203} a1{Avril Lavigne, blink-182}
+pop.europop                            //title{Europop} r1{17,18,21,34,37,502,518} a1{ABBA, Modern Talking}
+pop.latin                              //title{Latin Pop} r1{2109,2300,2320,2321,2322} a1{Shakira, Enrique Iglesias}
+pop.arabic                             //title{Arabic Pop} r1{2501,2510} a1{Nancy Ajram, Amr Diab}
+pop.french                             //title{French Pop} r1{1913} a1{France Gall, Mylène Farmer}
+pop.italian                            //title{Italian Pop} r1{30,37} a1{Laura Pausini, Eros Ramazzotti}
+pop.rap                                //title{Pop Rap} r1{1006,1008,1101,1105} a1{Post Malone, Doja Cat}
+pop.contemporary                  //title{Adult Contemporary} r1{22,103,127,3204} a1{Celine Dion, Lionel Richie}
+pop.schlager                           //title{Schlager} r1{30,34} a1{Helene Fischer, Andrea Berg}
+
+// ROCK 100–199
+rock                                   //iota=100 title{Rock}  #root r1{200,300,1600,1700,1800} spotify{Rock} apple{Rock} a1{The Beatles, The Rolling Stones}
+rock.classic                           //title{Classic Rock} r1{102,116} a1{Queen, Led Zeppelin}
+rock.hard                              //title{Hard Rock} r1{101,116} a1{AC/DC, Guns N' Roses}
+rock.soft                              //title{Soft Rock} r1{36,127} a1{Fleetwood Mac, Eagles}
+rock.progressive                       //title{Progressive Rock} r1{112,129,205,1708} a1{Yes, Genesis}
+rock.psy                       //title{Psychedelic Rock} r1{26,118,120,424} a1{Pink Floyd, The Doors}
+rock.glam                              //title{Glam Rock} r1{1717} a1{David Bowie, T. Rex}
+rock.garage                            //title{Garage Rock} r1{201,301,1801,1808} a1{The Stooges, The Sonics}
+rock.blues                             //title{Blues Rock} r1{111,1603} a1{Cream, Jimi Hendrix}
+rock.folk                              //title{Folk Rock} r1{110,128,1900} a1{Bob Dylan, The Byrds}
+rock.country                           //title{Country Rock} r1{109,111,128,2000,2007} a1{Eagles, Poco}
+rock.southern                          //title{Southern Rock} r1{108,110,1603,2007} a1{Lynyrd Skynyrd, The Allman Brothers Band}
+rock.art                               //title{Art Rock} r1{4,24,25,104,206,1708,2810} a1{Roxy Music, David Bowie}
+rock.surf                              //title{Surf Rock} r1{114,115} a1{Dick Dale, The Ventures}
+rock.roll                       //title{Rock & Roll} r1{113,115} a1{Chuck Berry, Elvis Presley}
+rock.abilly                        //title{Rockabilly} r1{113,114,1810,1811} a1{Carl Perkins, Stray Cats}
+rock.arena                             //title{Arena Rock} r1{101,102} a1{Journey, Boston}
+rock.stoner                            //title{Stoner Rock} r1{1705,1718} a1{Kyuss, Queens of the Stone Age}
+rock.krautrock                         //title{Krautrock} r1{105,120} a1{Can, Neu!}
+rock.math                              //title{Math Rock} r1{205} a1{Don Caballero, Battles}
+rock.space                             //title{Space Rock} r1{105,118} a1{Hawkwind, Spiritualized}
+rock.industrial                        //title{Industrial Rock} r1{433,1711} a1{Nine Inch Nails, Filter}
+rock.gothic                            //title{Gothic Rock} r1{209,215,216} a1{Bauhaus, The Sisters of Mercy}
+rock.rap                               //title{Rap Rock} r1{1709,1710} a1{Linkin Park, Limp Bizkit}
+rock.funk                              //title{Funk Rock} r1{1302,1309} a1{Red Hot Chili Peppers, Living Colour}
+rock.jrock                             //title{J-Rock} r1{8,126} a1{ONE OK ROCK, X Japan}
+rock.visualkei                         //title{Visual Kei} r1{8,125} a1{Malice Mizer, The Gazette}
+rock.yacht                             //title{Yacht Rock} r1{13,36,103,1304} a1{Toto, Michael McDonald}
+rock.roots                             //title{Roots Rock} r1{109,110} a1{Tom Petty, Creedence Clearwater Revival}
+rock.instrumental                      //title{Instrumental Rock} r1{104,205,2611,3202} a1{Joe Satriani, Steve Vai}
+
+// ALTERNATIVE 200–299
+alternative                            //iota=200 title{Alternative}  #root r1{1,100,300,1800,2800} spotify{Alternative} apple{Alternative} a1{Radiohead, R.E.M.}
+alternative.rock                       //title{Alternative Rock} r1{107,202,203,301} a1{Radiohead, Pixies}
+alternative.grunge                     //title{Grunge} r1{201,203} a1{Nirvana, Soundgarden}
+alternative.grunge.post                //title{Post-Grunge} r1{201,202} a1{Creed, Staind}
+alternative.shoegaze                   //title{Shoegaze} r1{3,424,2707} a1{Slowdive, My Bloody Valentine}
+alternative.postrock                   //title{Post-Rock} r1{104,119,129} a1{Mogwai, Explosions in the Sky}
+alternative.noiserock                  //title{Noise Rock} r1{112,211,2810} a1{Sonic Youth, Swans}
+alternative.britpop                    //title{Britpop} r1{6,301} a1{Oasis, Blur}
+alternative.newwave                    //title{New Wave} r1{2,5,418} a1{Talking Heads, Blondie}
+alternative.darkwave                   //title{Darkwave} r1{122,210,215} a1{Clan of Xymox, Lebanon Hanover}
+alternative.coldwave                   //title{Coldwave} r1{209,215} a1{Trisomie 21, Martin Dupont}
+alternative.nowave                     //title{No Wave} r1{206,1808,1814,2810} a1{DNA, Teenage Jesus and the Jerks}
+alternative.slowcore                   //title{Slowcore} r1{3,213} a1{Low, Codeine}
+alternative.sadcore                    //title{Sadcore} r1{3,212} a1{Red House Painters, Cat Power}
+alternative.emo                        //title{Emo} r1{1803,1813} a1{American Football, Sunny Day Real Estate}
+alternative.postpunk                   //title{Post-Punk} r1{122,209,210,216} a1{Joy Division, Siouxsie and the Banshees}
+alternative.postpunk.revival           //title{Post-Punk Revival} r1{122,215} a1{Interpol, Editors}
+alternative.dance                      //title{Alternative Dance} r1{306,418} a1{New Order, LCD Soundsystem}
+
+// INDIE 300–399
+indie                                  //iota=300 title{Indie}  #root r1{1,100,200,400,1900} spotify{Indie} apple{Alternative} a1{Arctic Monkeys, The Strokes}
+indie.rock                             //title{Indie Rock} r1{6,100,107,200,201,207} a1{The Strokes, The National}
+indie.folk                             //title{Indie Folk} r1{1900,1901,1903} a1{Bon Iver, Fleet Foxes}
+indie.electronic                       //title{Indie Electronic} r1{310,400,434} a1{The Postal Service, Hot Chip}
+indie.soul                             //title{Indie Soul} r1{305,1200,1201} a1{Cleo Sol, Michael Kiwanuka}
+indie.rnb                              //title{Indie R&B} r1{7,304,1100,1108,1201} a1{Omar Apollo, Steve Lacy}
+indie.dance                            //title{Indie Dance} r1{217,400,418,500} a1{WhoMadeWho, Rüfüs Du Sol}
+indie.tweepop                          //title{Twee Pop} r1{6,14,308} a1{Camera Obscura, The Pastels}
+indie.lofi                             //title{Lo-Fi Indie} r1{6,14,307} a1{Guided by Voices, early Pavement}
+indie.freakfolk                        //title{Freak Folk} r1{1909,1910} a1{Devendra Banhart, Joanna Newsom}
+indie.tronica                     //title{Indietronica} r1{303,434} a1{M83, The Notwist}
+
+// ELECTRONIC 400–499
+edm                             //iota=400 title{Electronic}  #root r1{500,600,700,800,2700,2800} spotify{Electronic} apple{Electronic} a1{Kraftwerk, Daft Punk}
+edm.electronica                 //title{Electronica} r1{404,405} a1{Air, Röyksopp}
+edm.idm                         //title{IDM} r1{430,2809,2812} a1{Aphex Twin, Autechre}
+edm.triphop                     //title{Trip-Hop} r1{200,404,900,905,2700} a1{Massive Attack, Portishead, Morcheeba}
+edm.downtempo                   //title{Downtempo} r1{401,403,405,812,905,2704} a1{Thievery Corporation, Bonobo}
+edm.chillout                    //title{Chillout} r1{401,404,406,3200} a1{Zero 7, Nightmares on Wax}
+edm.lounge                      //title{Lounge} r1{405,2306,3200,3201} a1{Buddha Bar, St Germain}
+edm.breakbeat                   //title{Breakbeat} r1{413,426} a1{Stanton Warriors, Plump DJs}
+edm.bigbeat                     //title{Big Beat} r1{412,426} a1{The Chemical Brothers, Fatboy Slim}
+edm.dubstep                     //title{Dubstep} r1{415,428} a1{Skream, Benga}
+edm.dubstep.brostep             //title{Brostep} r1{414,428} a1{Skrillex, Zomboy}
+edm.futurebass                  //title{Future Bass} r1{607,1008} a1{Flume, San Holo}
+edm.electro                     //title{Electro} r1{431,701,702,1303} a1{Drexciya, Egyptian Lover}
+edm.electroclash                //title{Electroclash} r1{2,208,217,306} a1{Miss Kittin, Fischerspooner}
+edm.synthwave                   //title{Synthwave} r1{2,420,421,422,707,1404,1405} a1{The Midnight, Kavinsky}
+edm.synthwave.retro         //title{Retrowave} r1{419,421} a1{FM-84, Timecop1983}
+edm.synthwave.outrun            //title{Outrun} r1{419,420} a1{Miami Nights 1984, Lazerhawk}
+edm.synthwave.dark              //title{Darksynth} r1{419,707} a1{Perturbator, Carpenter Brut}
+edm.vaporwave                   //title{Vaporwave} r1{424,1307} a1{Macintosh Plus, Saint Pepsi}
+edm.chillwave                   //title{Chillwave} r1{3,26,105,204,423,1307,2707} a1{Washed Out, Neon Indian}
+edm.futuregarage                //title{Future Garage} r1{426,427} a1{Burial, Sorrow}
+edm.ukgarage                    //title{UK Garage} r1{412,413,425,427} a1{MJ Cole, Artful Dodger}
+edm.ukgarage.twostep            //title{2-Step} r1{425,426} a1{Craig David, Wookie}
+edm.bassmusic                   //title{Bass Music} r1{414,415,429,430} a1{G Jones, Eprom}
+edm.glitchhop                   //title{Glitch Hop} r1{428,430} a1{The Glitch Mob, KOAN Sound}
+edm.glitch                      //title{Glitch} r1{402,428,429,2812,2813} a1{Oval, Alva Noto}
+edm.ebm                         //title{EBM} r1{417,432,433,1303} a1{Front 242, Nitzer Ebb}
+edm.industrial                  //title{Industrial} r1{431,433} a1{Throbbing Gristle, Cabaret Voltaire}
+edm.electroindustrial           //title{Electro-Industrial} r1{121,431,432,1711} a1{Skinny Puppy, Front Line Assembly}
+edm.folktronica                 //title{Folktronica} r1{303,310} a1{Four Tet, Tunng}
+edm.electroacoustic             //title{Electroacoustic} r1{2804,2806} a1{Fennesz, Christian Marclay}
+edm.witchhouse                  //title{Witch House} r1{2701} a1{Salem, White Ring}
+edm.wave                        //title{Wave} r1{425,426,427,436,1005,1006,2701} a1{Skeler, Klimeks}
+edm.phonk                       //title{Phonk} r1{900,1000,1002} a1{DJ Smokey, Soudiere}
+edm.phonk.drift                 //title{Drift Phonk} r1{1002} a1{Kordhell, DVRST}
+edm.chiptune                    //title{Chiptune} r1{2,3003} a1{Anamanaguchi, Chipzel}
+edm.deconstructedclub           //title{Deconstructed Club} r1{5,20,402,2809} a1{Arca, Lotic}
+
+// DRUM & BASS 450–499
+dnb                                    //iota=450 title{Drum & Bass}  #root r1{451,452,453,454,455,456} a1{Pendulum, Chase & Status, Noisia}
+dnb.liquid                             //title{Liquid Drum & Bass} r1{453,454,455} a1{Calibre, LTJ Bukem}
+dnb.neurofunk                          //title{Neurofunk} r1{451,454,455} a1{Noisia, Black Sun Empire}
+dnb.jumpup                             //title{Jump Up} r1{451,452,455} a1{DJ Hazard, Macky Gee}
+dnb.jungle                             //title{Jungle} r1{451,452,453} a1{Goldie, Shy FX}
+dnb.breakcore                          //title{Breakcore} r1{} a1{Venetian Snares, Igorrr}
+dnb.speedbass                          //title{Speed Bass} r1{455} a1{}
+
+// DANCE 500–599
+dance                                  //iota=500 title{Dance}  #root r1{1,400,600,700,800,1400} spotify{Dance} apple{Dance} a1{David Guetta, Calvin Harris}
+dance.edm                              //title{EDM} r1{607,620} a1{Avicii, Martin Garrix}
+dance.eurodance                        //title{Eurodance} r1{17,30,504,507,518} a1{2 Unlimited, Culture Beat}
+dance.eurobeat                         //title{Eurobeat} r1{504,517} a1{Dave Rodgers, Max Coveri}
+dance.handsup                          //title{Hands Up} r1{502,503,507,517} a1{Cascada, Basshunter}
+dance.hardstyle                        //title{Hardstyle} r1{506,510} a1{Headhunterz, Wildstylez}
+dance.hardstyle.raw                    //title{Rawstyle} r1{505,510} a1{Delete, Radical Redemption}
+dance.happyhardcore                    //title{Happy Hardcore} r1{502,504} a1{DJ Hixxy, Darren Styles}
+dance.gabber                           //title{Gabber} r1{509,704} a1{Rotterdam Terror Corps, DJ Paul Elstak}
+dance.hardcoretechno                   //title{Hardcore Techno} r1{508,704} a1{Angerfist, Miss K8}
+dance.hard                             //title{Hard Dance} r1{505,506,512,624} a1{Lisa Lashes, Tidy Boys}
+dance.bounce                           //title{Bounce} r1{606,608} a1{Will Sparks, Joel Fletcher}
+dance.hardbass                         //title{Hardbass} r1{510,624} a1{Hard Bass School, DJ Blyatman}
+dance.moombahton                       //title{Moombahton} r1{1308,2301,2319} a1{Dillon Francis, Dave Nada}
+dance.electroswing                     //title{Electro Swing} r1{1509,1511} a1{Parov Stelar, Caravan Palace}
+dance.jerseyclub                       //title{Jersey Club} r1{516,623} a1{DJ Sliink, UNIIQU3}
+dance.baltimoreclub                    //title{Baltimore Club} r1{515,623} a1{DJ Technics, DJ K-Swift}
+dance.nightcore                        //title{Nightcore} r1{503,504}
+dance.commercial                       //title{Commercial Dance} r1{17,30,502,608,626} a1{Joel Corry, Sigala}
+
+// HOUSE 600–699
+house                                  //iota=600 title{House} #root r1{400,500,700,1400} spotify{House} apple{Dance} a1{Frankie Knuckles, Larry Heard}
+house.deep                             //title{Deep House} r1{610,611,618,619} a1{Kerri Chandler, Moodymann}
+house.afro                             //title{Afro House} r1{621,622,2400,2405} a1{Black Coffee, Keinemusik}
+house.melodic                          //title{Melodic House} r1{604,703,803,809} a1{Ben Böhmer, Lane 8}
+house.progressive                      //title{Progressive House} r1{603,703} a1{Sasha, John Digweed}
+house.tech                             //title{Tech House} r1{618,702} a1{Fisher, Chris Lake}
+house.electro                          //title{Electro House} r1{511,607,608} a1{Deadmau5, Wolfgang Gartner}
+house.future                           //title{Future House} r1{416,501,606,608,620,1008} a1{Tchami, Oliver Heldens}
+house.bass                             //title{Bass House} r1{511,518,606,607,626} a1{Jauz, Habstrakt}
+house.tropical                         //title{Tropical House} r1{17,2109} a1{Kygo, Thomas Jack}
+house.organic                          //title{Organic House} r1{601,611} a1{Lee Burridge, Sébastien Léger}
+house.soul                          //title{Soulful House} r1{601,610,612,617,625} a1{Louie Vega, Masters at Work}
+house.funky                            //title{Funky House} r1{611,614,617,627} a1{Armand Van Helden, Junior Jack}
+house.french                           //title{French House} r1{616,1401} a1{Daft Punk, Cassius}
+house.chicago                          //title{Chicago House} r1{612,615,627,701} a1{Marshall Jefferson, Mr. Fingers}
+house.acid                             //title{Acid House} r1{614,701,705,806} a1{Phuture, DJ Pierre}
+house.disco                            //title{Disco House} r1{613,1400,1401} a1{Purple Disco Machine, Joey Negro}
+house.garage                           //title{Garage House} r1{611,612,625} a1{Todd Edwards, Kerri Chandler}
+house.minimal                          //title{Minimal House} r1{601,605,619,702} a1{Ricardo Villalobos, Zip}
+house.lofi                             //title{Lo-Fi House} r1{601,618} a1{DJ Seinfeld, Ross From Friends}
+house.bigroom                          //title{Big Room House} r1{501,607} a1{Hardwell, Dimitri Vegas & Like Mike}
+house.tribal                           //title{Tribal House} r1{602,622,2405} a1{Danny Tenaglia, DJ Chus}
+house.latin                            //title{Latin House} r1{602,621} a1{Hugel, Roger Sanchez}
+house.ghetto                           //title{Ghetto House} r1{515,516} a1{DJ Deeon, DJ Funk}
+house.hard                             //title{Hard House} r1{510,512,807,808} a1{Tony De Vit, Andy Farley}
+house.piano                            //title{Piano House} r1{611,617} a1{Black Box, K-Klass}
+house.slap                             //title{Slap House} r1{518,608} a1{VIZE, Imanbek}
+house.jackin                           //title{Jackin House} r1{612,614} a1{Mark Farina, Derrick Carter}
+
+// TECHNO 700–799
+techno                                 //iota=700 title{Techno} #root r1{400,500,600,800} spotify{Techno} apple{Dance} a1{Jeff Mills, Carl Cox}
+techno.detroit                         //title{Detroit Techno} r1{417,614,615,702} a1{Juan Atkins, Derrick May}
+techno.minimal                         //title{Minimal Techno} r1{417,605,618,701} a1{Richie Hawtin, Robert Hood}
+techno.minimal.romanian                //title{Rominimal} r1{702} a1{Rhadoo, Petre Inspirescu, Raresh}
+techno.melodic                         //title{Melodic Techno} r1{603,604} a1{Tale Of Us, ARTBAT}
+techno.hard                            //title{Hard Techno} r1{508,509,707,710,711,808} a1{I Hate Models, Klangkuenstler}
+techno.acid                            //title{Acid Techno} r1{615,806} a1{Chris Liberator, D.A.V.E. The Drummer}
+techno.dub                             //title{Dub Techno} r1{709,2706} a1{Basic Channel, Deepchord}
+techno.industrial                      //title{Industrial Techno} r1{419,422,704,711} a1{Perc, Ancient Methods}
+techno.hypnotic                        //title{Hypnotic Techno} r1{712} a1{Donato Dozzy, Claudio PRC}
+techno.deep                            //title{Deep Techno} r1{706,708,712,2706} a1{Luigi Tozzi, Oscar Mulero}
+techno.peak                            //title{Peak Time Techno} r1{704,808} a1{Adam Beyer, Charlotte de Witte}
+techno.schranz                         //title{Schranz} r1{704,707} a1{Chris Liebing, DJ Rush}
+techno.raw                             //title{Raw Techno} r1{708,709} a1{Kwartz, Rødhåd}
+
+// TRANCE 800–899
+trance                                 //iota=800 title{Trance} #root r1{400,500,600,700} spotify{Trance} apple{Dance} a1{Armin van Buuren, Paul van Dyk}
+trance.progressive                     //title{Progressive Trance} r1{802,803} a1{Above & Beyond, Markus Schulz}
+trance.uplifting                       //title{Uplifting Trance} r1{801,803} a1{Aly & Fila, Sean Tyas}
+trance.vocal                           //title{Vocal Trance} r1{603,801,802,809} a1{OceanLab, ATB}
+trance.psy                             //title{Psytrance} r1{805,810,811} a1{Astrix, Vini Vici}
+trance.goa                             //title{Goa Trance} r1{804,810,811} a1{Astral Projection, Hallucinogen}
+trance.acid                            //title{Acid Trance} r1{615,705} a1{Hardfloor, Emmanuel Top}
+trance.hard                            //title{Hard Trance} r1{624,808} a1{Scot Project, Cosmic Gate}
+trance.tech                            //title{Tech Trance} r1{624,704,710,807} a1{Marco V, Sander van Doorn}
+trance.dream                           //title{Dream Trance} r1{603,803} a1{Robert Miles, DJ Dado}
+trance.psy.dark                        //title{Dark Psytrance} r1{804,805,811} a1{Kindzadza, Dark Whisper}
+trance.psy.fullon                      //title{Full-On Psytrance} r1{804,805,810} a1{GMS, Space Tribe}
+trance.psybient                        //title{Psybient} r1{400,404,2700,2704} a1{Shpongle, Carbon Based Lifeforms}
+
+// HIP-HOP 900–999
+hiphop                                 //iota=900 title{Hip-Hop} #root r1{1000,1100,1200,1300} spotify{Hip Hop} apple{Hip-Hop/Rap} a1{Kanye West, Jay-Z}
+hiphop.oldschool                       //title{Old School Hip-Hop} r1{902,910} a1{Run-DMC, Grandmaster Flash}
+hiphop.boombap                         //title{Boom Bap} r1{901,906,910,914,1012,1019} a1{Gang Starr, Mobb Deep}
+hiphop.alternative                     //title{Alternative Hip-Hop} r1{904,907,908,909} a1{De La Soul, A Tribe Called Quest}
+hiphop.jazz                            //title{Jazz Hip-Hop} r1{903,905,906,908} a1{Guru, Digable Planets}
+hiphop.lofi                            //title{Lo-Fi Hip-Hop} r1{403,404,904,906} a1{Nujabes, J Dilla}
+hiphop.instrumental                    //title{Instrumental Hip-Hop} r1{902,904,905,914} a1{DJ Shadow, Madlib}
+hiphop.experimental                    //title{Experimental Hip-Hop} r1{903,909} a1{Death Grips, clipping.}
+hiphop.conscious                       //title{Conscious Hip-Hop} r1{903,904,2903,2907} a1{Common, Mos Def}
+hiphop.underground                     //title{Underground Hip-Hop} r1{903,907,1001,1011} a1{MF DOOM, Aesop Rock}
+hiphop.eastcoast                       //title{East Coast Hip-Hop} r1{901,902} a1{Nas, Wu-Tang Clan}
+hiphop.westcoast                       //title{West Coast Hip-Hop} r1{913,1001} a1{Dr. Dre, Snoop Dogg}
+hiphop.southern                        //title{Southern Hip-Hop} r1{915,1010,2011,2012} a1{Outkast, UGK}
+hiphop.gfunk                           //title{G-Funk} r1{911,1001} a1{Warren G, Nate Dogg}
+hiphop.turntablism                     //title{Turntablism} r1{902,906} a1{DJ Qbert, Mix Master Mike}
+hiphop.trap                            //title{Trap Hip-Hop} r1{912,1002,1003,1010} a1{Future, Migos}
+
+// RAP 1000–1099
+rap                                    //iota=1000 title{Rap} #root r1{900,1100} spotify{Rap} apple{Hip-Hop/Rap} a1{Eminem, Kendrick Lamar}
+rap.gangsta                            //title{Gangsta Rap} r1{909,911,913,1011} a1{N.W.A., Ice Cube}
+rap.trap                               //title{Trap} r1{915,1003,1007,1013} a1{Travis Scott, Gucci Mane}
+rap.drill                              //title{Drill} r1{915,1002,1004,1009} a1{Chief Keef, Pop Smoke}
+rap.drill.uk                           //title{UK Drill} r1{1003,1009} a1{Headie One, Central Cee}
+rap.cloud                              //title{Cloud Rap} r1{1006} a1{Yung Lean, Lil B}
+rap.emo                                //title{Emo Rap} r1{35,1005,1008} a1{Juice WRLD, Lil Peep}
+rap.mumble                             //title{Mumble Rap} r1{1002,1013} a1{Lil Pump, Playboi Carti}
+rap.melodic                            //title{Melodic Rap} r1{35,416,607,1006} a1{Lil Tecca, A Boogie wit da Hoodie}
+rap.grime                              //title{Grime} r1{1003,1004} a1{Skepta, Wiley}
+rap.crunk                              //title{Crunk} r1{912,915} a1{Lil Jon, Ying Yang Twins}
+rap.horrorcore                         //title{Horrorcore} r1{909,1001} a1{Gravediggaz, Brotha Lynch Hung}
+rap.chopper                            //title{Chopper Rap} r1{902,1019} a1{Tech N9ne, Twista}
+rap.rage                               //title{Rage Rap} r1{1002,1007} a1{Yeat, Ken Carson}
+rap.latin                              //title{Latin Rap} r1{900,1015,2300,2320} a1{Canserbero, Residente}
+rap.trap.latin                         //title{Latin Trap} r1{1014,2320} a1{Bad Bunny, Anuel AA}
+rap.french                             //title{French Rap} r1{1017,1018} a1{Booba, Ninho}
+rap.korean                             //title{Korean Rap} r1{1016,1018} a1{BewhY, Zico}
+rap.japanese                           //title{Japanese Rap} r1{1016,1017} a1{AK-69, KOHH}
+rap.battle                             //title{Battle Rap} r1{902,1012}
+
+// R&B 1100–1199
+rnb                                    //iota=1100 title{R&B} #root r1{1,900,1200,1300} spotify{R&B} apple{R&B/Soul} a1{Usher, Beyoncé}
+rnb.contemporary                       //title{Contemporary R&B} r1{28,35,1105,1206} a1{Chris Brown, Ne-Yo}
+rnb.alternative                        //title{Alternative R&B} r1{23,24,1103,1110} a1{Frank Ocean, FKA twigs}
+rnb.progressive                        //title{Progressive R&B} r1{1102,1110} a1{Solange, Kelela}
+rnb.classic                            //title{Classic R&B} r1{1107,1109} a1{Ray Charles, Ruth Brown}
+rnb.newjackswing                       //title{New Jack Swing} r1{35,1101} a1{Bobby Brown, Teddy Riley}
+rnb.quietstorm                         //title{Quiet Storm} r1{1207,1501} a1{Sade, Anita Baker}
+rnb.rhythmandblues                     //title{Rhythm and Blues} r1{1104,1109} a1{Louis Jordan, Big Joe Turner}
+rnb.korean                             //title{Korean R&B} r1{7,305} a1{DEAN, Crush}
+rnb.doowop                             //title{Doo-Wop} r1{1104,1107} a1{The Platters, The Drifters}
+rnb.pbrnb                              //title{PBR&B} r1{1102,1103} a1{The Weeknd, How to Dress Well}
+
+// SOUL 1200–1299
+soul                                   //iota=1200 title{Soul} #root r1{1100,1300,1500,1600,2900} spotify{Soul} apple{R&B/Soul} a1{Aretha Franklin, Otis Redding}
+soul.neo                               //title{Neo Soul} r1{304,305,1207,1523} a1{Erykah Badu, D'Angelo}
+soul.northern                          //title{Northern Soul} r1{1204,1210} a1{Frank Wilson, Gloria Jones}
+soul.southern                          //title{Southern Soul} r1{1208,1607} a1{Wilson Pickett, Sam & Dave}
+soul.motown                            //title{Motown Soul} r1{1202,1210} a1{Marvin Gaye, The Temptations}
+soul.psychedelic                       //title{Psychedelic Soul} r1{26,1301} a1{Sly and the Family Stone, Rotary Connection}
+soul.blueeyed                          //title{Blue-Eyed Soul} r1{28,1101} a1{Dusty Springfield, Hall & Oates}
+soul.smooth                            //title{Smooth Soul} r1{1106,1201,1209,1408,1501,1523} a1{Al Green, The Isley Brothers}
+soul.deep                              //title{Deep Soul} r1{1203,1607} a1{James Carr, O.V. Wright}
+soul.philly                            //title{Philadelphia Soul} r1{1207,1408} a1{The O'Jays, The Stylistics}
+soul.retro                             //title{Retro Soul} r1{1202,1204,1301,1305} a1{Sharon Jones, Charles Bradley}
+
+// FUNK 1300–1399
+funk                                   //iota=1300 title{Funk} #root r1{900,1100,1200,1400,1500} spotify{Funk} apple{R&B/Soul} a1{James Brown, Parliament}
+funk.pfunk                             //title{P-Funk} r1{26,1205,1210,1305,1310} a1{Funkadelic, Parliament}
+funk.jazz                              //title{Jazz Funk} r1{124,1309,1500,1507,1508,1509,2401,2407} a1{Herbie Hancock, Roy Ayers}
+funk.electro                           //title{Electro Funk} r1{417,431} a1{Zapp, Afrika Bambaataa}
+funk.boogie                            //title{Boogie} r1{13,127,1306,1406} a1{D-Train, Shalamar}
+funk.deep                              //title{Deep Funk} r1{1210,1301,1310} a1{The Meters, The J.B.'s}
+funk.modern                            //title{Modern Funk} r1{1304,1406} a1{Dâm-Funk, Tuxedo}
+funk.future                            //title{Future Funk} r1{423,424} a1{Yung Bae, Macross 82-99}
+funk.brazilian                         //title{Brazilian Funk} r1{500,513,2300,2319} a1{Anitta, MC Fioti}
+funk.metal                             //title{Funk Metal} r1{124,1302} a1{Primus, Faith No More}
+funk.gogo                              //title{Go-Go} r1{1301,1305} a1{Chuck Brown, Trouble Funk}
+
+// DISCO 1400–1499
+disco                                  //iota=1400 title{Disco} #root r1{1,500,600,1300} spotify{Disco} apple{Dance} a1{Donna Summer, Bee Gees}
+disco.nu                               //title{Nu-Disco} r1{400,500,600,613,616} a1{Purple Disco Machine, Roosevelt}
+disco.italo                            //title{Italo Disco} r1{1403,1407} a1{Gazebo, Ryan Paris}
+disco.euro                             //title{Euro Disco} r1{1402,1407} a1{Boney M., Silver Convention}
+disco.space                            //title{Space Disco} r1{419,1405} a1{Space, Cerrone}
+disco.cosmic                           //title{Cosmic Disco} r1{419,1404} a1{Daniele Baldelli, Lindstrøm}
+disco.post                             //title{Post-Disco} r1{1304,1306} a1{Kashif, Change}
+disco.hienergy                         //title{Hi-NRG} r1{1402,1403} a1{Divine, Patrick Cowley}
+disco.funk                             //title{Disco Funk} r1{1207,1209} a1{Chic, Kool & the Gang}
+
+// JAZZ 1500–1599
+jazz                                   //iota=1500 title{Jazz} #root r1{1200,1300,1600,2600} spotify{Jazz} apple{Jazz} a1{Miles Davis, John Coltrane}
+jazz.smooth                            //title{Smooth Jazz} r1{1106,1207,1504,1510} a1{Kenny G, George Benson}
+jazz.bebop                             //title{Bebop} r1{1503,1505} a1{Charlie Parker, Dizzy Gillespie}
+jazz.hardbop                           //title{Hard Bop} r1{1502,1505} a1{Art Blakey, Horace Silver}
+jazz.cool                              //title{Cool Jazz} r1{1501,1510} a1{Chet Baker, Dave Brubeck}
+jazz.modal                             //title{Modal Jazz} r1{1502,1503,1508,1519} a1{Miles Davis, McCoy Tyner}
+jazz.free                              //title{Free Jazz} r1{1517,2808} a1{Ornette Coleman, Albert Ayler}
+jazz.acid                              //title{Acid Jazz} r1{1302,1508,1509} a1{Jamiroquai, Incognito}
+jazz.fusion                            //title{Jazz Fusion} r1{1302,1505,1507,1519,1522,2201,2205,2613} a1{Weather Report, Chick Corea}
+jazz.nu                                //title{Nu Jazz} r1{514,1302,1507,1511} a1{Jazzanova, The Cinematic Orchestra}
+jazz.vocal                             //title{Vocal Jazz} r1{1501,1504} a1{Ella Fitzgerald, Billie Holiday}
+jazz.swing                             //title{Swing} r1{514,1509,1512,1513,1520,1608,1611,1903,2008,2009} a1{Benny Goodman, Count Basie}
+jazz.bigband                           //title{Big Band} r1{1511,1520} a1{Duke Ellington, Glenn Miller}
+jazz.gypsy                             //title{Gypsy Jazz} r1{1511,1903} a1{Django Reinhardt, Stéphane Grappelli}
+jazz.latin                             //title{Latin Jazz} r1{1515,2306} a1{Tito Puente, Chucho Valdés}
+jazz.afrocuban                         //title{Afro-Cuban Jazz} r1{1514,2306} a1{Machito, Chano Pozo}
+jazz.ethio                             //title{Ethio Jazz} r1{1518,2401} a1{Mulatu Astatke}
+jazz.avantgarde                        //title{Avant-Garde Jazz} r1{1506,2808} a1{Cecil Taylor, Sun Ra}
+jazz.spiritual                         //title{Spiritual Jazz} r1{1516,2401} a1{Alice Coltrane, Pharoah Sanders}
+jazz.contemporary                      //title{Contemporary Jazz} r1{1505,1508} a1{Brad Mehldau, Kamasi Washington}
+jazz.dixieland                         //title{Dixieland} r1{1511,1512,1521,1611} a1{Louis Armstrong, King Oliver}
+jazz.ragtime                           //title{Ragtime} r1{1520,1611} a1{Scott Joplin, James Scott}
+jazz.thirdstream                       //title{Third Stream} r1{1508,2613} a1{Gunther Schuller, Modern Jazz Quartet}
+jazz.soul                              //title{Soul Jazz} r1{1201,1207} a1{Jimmy Smith, Cannonball Adderley}
+jazz.dark                              //title{Dark Jazz} r1{1705,2701} a1{Bohren & der Club of Gore, The Kilimanjaro Darkjazz Ensemble}
+
+// BLUES 1600–1699
+blues                                  //iota=1600 title{Blues} #root r1{100,1200,1500,2000} spotify{Blues} apple{Blues} a1{B.B. King, Muddy Waters}
+blues.delta                            //title{Delta Blues} r1{1604,1605} a1{Robert Johnson, Son House}
+blues.chicago                          //title{Chicago Blues} r1{1603,1606,1607,1610} a1{Howlin' Wolf, Willie Dixon}
+blues.electric                         //title{Electric Blues} r1{108,111,1602,1606} a1{Albert King, Freddie King}
+blues.acoustic                         //title{Acoustic Blues} r1{1601,1605,1609} a1{Mississippi John Hurt, Elizabeth Cotten}
+blues.country                          //title{Country Blues} r1{1601,1604,1609} a1{Blind Willie McTell, Lead Belly}
+blues.texas                            //title{Texas Blues} r1{1602,1603} a1{Stevie Ray Vaughan, Lightnin' Hopkins}
+blues.soul                             //title{Soul Blues} r1{1203,1208,1602,1610} a1{Bobby Bland, Little Milton}
+blues.jump                             //title{Jump Blues} r1{1511,1611} a1{Louis Jordan, Big Joe Turner}
+blues.piedmont                         //title{Piedmont Blues} r1{1604,1605} a1{Blind Boy Fuller, Reverend Gary Davis}
+blues.swamp                            //title{Swamp Blues} r1{1602,1607} a1{Slim Harpo, Lightnin' Slim}
+blues.boogiewoogie                     //title{Boogie-Woogie} r1{1511,1520,1521,1608} a1{Albert Ammons, Pete Johnson}
+
+// METAL 1700–1799
+metal                                  //iota=1700 title{Metal} #root r1{100,200,1800} spotify{Metal} apple{Metal} a1{Metallica, Black Sabbath}
+metal.heavy                            //title{Heavy Metal} r1{1706,1716} a1{Iron Maiden, Judas Priest}
+metal.thrash                           //title{Thrash Metal} r1{1703,1715} a1{Slayer, Megadeth}
+metal.death                            //title{Death Metal} r1{1702,1715,1722,1724,1725,1807} a1{Death, Cannibal Corpse}
+metal.black                            //title{Black Metal} r1{1727,1728} a1{Emperor, Darkthrone}
+metal.doom                             //title{Doom Metal} r1{117,1524,1718,1719,1729,2701} a1{Candlemass, Saint Vitus}
+metal.power                            //title{Power Metal} r1{1701,1707,1712,1716} a1{Helloween, Blind Guardian}
+metal.symphonic                        //title{Symphonic Metal} r1{1706,1712} a1{Nightwish, Epica}
+metal.progressive                      //title{Progressive Metal} r1{104,112,1721,1726} a1{Dream Theater, Opeth}
+metal.alternative                      //title{Alternative Metal} r1{123,1710,1722} a1{Tool, Deftones}
+metal.nu                               //title{Nu Metal} r1{123,1709,1722} a1{Korn, Slipknot}
+metal.industrial                       //title{Industrial Metal} r1{121,433} a1{Rammstein, Ministry}
+metal.gothic                           //title{Gothic Metal} r1{1706,1707} a1{Paradise Lost, Type O Negative}
+metal.folk                             //title{Folk Metal} r1{1714,1908} a1{Eluveitie, Korpiklaani}
+metal.viking                           //title{Viking Metal} r1{1713,1908} a1{Bathory, Enslaved}
+metal.groove                           //title{Groove Metal} r1{1702,1703} a1{Pantera, Lamb of God}
+metal.speed                            //title{Speed Metal} r1{1701,1706} a1{Exciter, early Helloween}
+metal.glam                             //title{Glam Metal} r1{106} a1{Mötley Crüe, Poison}
+metal.stoner                           //title{Stoner Metal} r1{117,1705} a1{Sleep, Electric Wizard}
+metal.sludge                           //title{Sludge Metal} r1{1705,1720,1727,1729} a1{Eyehategod, Crowbar}
+metal.post                             //title{Post-Metal} r1{1719,1727} a1{Neurosis, Isis}
+metal.djent                            //title{Djent} r1{1708,1726} a1{Meshuggah, Periphery}
+metal.metalcore                        //title{Metalcore} r1{1703,1709,1710,1723,1725,1803} a1{Killswitch Engage, Architects}
+metal.deathcore                        //title{Deathcore} r1{1722,1803} a1{Whitechapel, Lorna Shore}
+metal.grindcore                        //title{Grindcore} r1{1703,1807} a1{Napalm Death, Pig Destroyer}
+metal.death.melodic                    //title{Melodic Death Metal} r1{1703,1722} a1{In Flames, At the Gates}
+metal.death.technical                  //title{Technical Death Metal} r1{1708,1721} a1{Necrophagist, Archspire}
+metal.black.atmospheric                //title{Atmospheric Black Metal} r1{1704,1719,1720,1728} a1{Wolves in the Throne Room, Agalloch}
+metal.blackgaze                        //title{Blackgaze} r1{1704,1727} a1{Alcest, Deafheaven}
+metal.doom.funeral                     //title{Funeral Doom} r1{1705,1719} a1{Skepticism, Ahab}
+
+// PUNK 1800–1899
+punk                                   //iota=1800 title{Punk} #root r1{100,200,1700,2200} spotify{Punk} apple{Alternative} a1{Sex Pistols, Ramones}
+punk.rock                              //title{Punk Rock} r1{107,1808,1809} a1{The Clash, Buzzcocks}
+punk.hardcore                          //title{Hardcore Punk} r1{1805,1806,1807} a1{Black Flag, Minor Threat}
+punk.posthardcore                      //title{Post-Hardcore} r1{214,1722,1723,1813} a1{Fugazi, At the Drive-In}
+punk.skate                             //title{Skate Punk} r1{29,2203} a1{NOFX, Pennywise}
+punk.street                            //title{Street Punk} r1{1802,1807} a1{The Casualties, The Exploited}
+punk.anarcho                           //title{Anarcho-Punk} r1{1802,1807} a1{Crass, Conflict}
+punk.crust                             //title{Crust Punk} r1{1703,1724,1802,1805,1806} a1{Amebix, Nausea}
+punk.garage                            //title{Garage Punk} r1{107,211,1801,1809,1814} a1{The Gories, The Oblivians}
+punk.riotgrrrl                         //title{Riot Grrrl} r1{1801,1808} a1{Bikini Kill, Bratmobile}
+punk.horror                            //title{Horror Punk} r1{115,1811} a1{Misfits, Wednesday 13}
+punk.psychobilly                       //title{Psychobilly} r1{115,1810} a1{The Meteors, Nekromantix}
+punk.celtic                            //title{Celtic Punk} r1{1907,1911} a1{Dropkick Murphys, Flogging Molly}
+punk.screamo                           //title{Screamo} r1{214,1803} a1{Orchid, Saetia}
+punk.egg                               //title{Egg Punk} r1{211,1808} a1{The Coneheads, Prison Affair}
+
+// FOLK 1900–1999
+folk                                   //iota=1900 title{Folk} #root r1{300,2000,2500} spotify{Folk} apple{Folk} a1{Joan Baez, Bob Dylan}
+folk.contemporary                      //title{Contemporary Folk} r1{302,1903,1904} a1{Laura Marling, The Tallest Man on Earth}
+folk.traditional                       //title{Traditional Folk} r1{1907,1912} a1{The Dubliners, The Clancy Brothers}
+folk.acoustic                          //title{Acoustic Folk} r1{302,1511,1513,1901,1904,2526,3201} a1{Nick Drake, Iron & Wine}
+folk.singersongwriter                  //title{Singer-Songwriter} r1{1901,1903} apple{Singer/Songwriter} a1{Joni Mitchell, Leonard Cohen}
+folk.neofolk                           //title{Neofolk} r1{1906,1908} a1{Current 93, Sol Invictus}
+folk.dark                              //title{Dark Folk} r1{1905,1908} a1{Chelsea Wolfe, King Dude}
+folk.celtic                            //title{Celtic Folk} r1{1812,1902,1911,1912} a1{Clannad, The Chieftains}
+folk.nordic                            //title{Nordic Folk} r1{1713,1714,1905,1906,2528,2703} a1{Wardruna, Heilung}
+folk.psychedelic                       //title{Psychedelic Folk} r1{309,1910} a1{The Incredible String Band, Donovan}
+folk.antifolk                          //title{Anti-Folk} r1{309,1909} a1{Jeffrey Lewis, The Moldy Peaches}
+folk.punk                              //title{Folk Punk} r1{1812,1907} a1{AJJ, Days N Daze}
+folk.american                          //title{American Folk} r1{1902,1907,2006,2010} a1{Woody Guthrie, Pete Seeger}
+folk.chanson                           //title{Chanson} r1{33,2311,2511,3203,3205} a1{Édith Piaf, Jacques Brel}
+
+// COUNTRY 2000–2099
+country                                //iota=2000 title{Country} #root r1{100,1600,1900} spotify{Country} apple{Country} a1{Johnny Cash, Dolly Parton}
+country.classic                        //title{Classic Country} r1{2005,2008} a1{Hank Williams, Patsy Cline}
+country.contemporary                   //title{Contemporary Country} r1{2003,2012} a1{Luke Combs, Morgan Wallen}
+country.pop                            //title{Country Pop} r1{2002,2012} a1{Shania Twain, Kelsea Ballerini}
+country.alternative                    //title{Alternative Country} r1{2007,2013} a1{Uncle Tupelo, Whiskeytown}
+country.outlaw                         //title{Outlaw Country} r1{2001,2008} a1{Willie Nelson, Waylon Jennings}
+country.bluegrass                      //title{Bluegrass} r1{1912,2010} a1{Bill Monroe, Alison Krauss}
+country.americana                      //title{Americana} r1{110,111,2004,2013} a1{Jason Isbell, Gillian Welch}
+country.honkytonk                      //title{Honky Tonk} r1{1511,2001,2005,2009} a1{Lefty Frizzell, George Jones}
+country.westernswing                   //title{Western Swing} r1{1511,2008} a1{Bob Wills, Asleep at the Wheel}
+country.folk                           //title{Country Folk} r1{1912,2006} a1{John Prine, Townes Van Zandt}
+country.rap                            //title{Country Rap} r1{912,2012} a1{Bubba Sparxxx, Colt Ford}
+country.bro                            //title{Bro Country} r1{912,2002,2003,2011} a1{Florida Georgia Line, Luke Bryan}
+country.reddirt                        //title{Red Dirt} r1{2004,2007} a1{Cross Canadian Ragweed, Turnpike Troubadours}
+
+// REGGAE 2100–2199
+reggae                                 //iota=2100 title{Reggae} #root r1{900,2200,2300,2500} spotify{Reggae} apple{Reggae} a1{Bob Marley, Peter Tosh}
+reggae.roots                           //title{Roots Reggae} r1{2102,2111} a1{Burning Spear, Culture}
+reggae.dub                             //title{Dub} r1{2101,2111} a1{King Tubby, Lee Scratch Perry}
+reggae.dancehall                       //title{Dancehall} r1{2104,2110,2523,2524} a1{Sean Paul, Shaggy}
+reggae.ragga                           //title{Ragga} r1{2103,2110} a1{Shabba Ranks, General Levy}
+reggae.rocksteady                      //title{Rocksteady} r1{2106,2201} a1{Alton Ellis, The Paragons}
+reggae.loversrock                      //title{Lovers Rock} r1{2105,2201} a1{Gregory Isaacs, Janet Kay}
+reggae.fusion                          //title{Reggae Fusion} r1{2108,2109} a1{Magic!, Shaggy}
+reggae.rock                            //title{Reggae Rock} r1{2107,2109} a1{Sublime, Rebelution}
+reggae.pop                             //title{Reggae Pop} r1{17,31,609,2107,2108,2320} a1{UB40, Inner Circle}
+reggae.digital                         //title{Digital Reggae} r1{2103,2104} a1{King Jammy, Wayne Smith}
+reggae.steppas                         //title{Steppas} r1{2101,2102} a1{Alpha & Omega, Jah Shaka}
+
+// SKA 2200–2299
+ska                                    //iota=2200 title{Ska} #root r1{100,1800,2100} spotify{Ska} apple{Reggae} a1{The Skatalites, The Specials}
+ska.traditional                        //title{Traditional Ska} r1{1508,2105,2106,2205} a1{Prince Buster, The Skatalites}
+ska.twotone                            //title{2 Tone} r1{2203,2204} a1{Madness, The Selecter}
+ska.punk                               //title{Ska Punk} r1{29,1804,2202,2204} a1{Operation Ivy, Less Than Jake}
+ska.thirdwave                          //title{Third Wave Ska} r1{2202,2203} a1{Reel Big Fish, The Mighty Mighty Bosstones}
+ska.jazz                               //title{Ska Jazz} r1{1508,2201} a1{New York Ska-Jazz Ensemble}
+
+// LATIN 2300–2399
+latin                                  //iota=2300 title{Latin} #root r1{1,500,2400,2500} spotify{Latin} apple{Latin} a1{Shakira, Bad Bunny}
+latin.reggaeton                        //title{Reggaeton} r1{513,2319,2320} a1{Daddy Yankee, J Balvin}
+latin.salsa                            //title{Salsa} r1{2303,2304,2305,2309} a1{Celia Cruz, Marc Anthony}
+latin.bachata                          //title{Bachata} r1{2302,2304} a1{Aventura, Romeo Santos}
+latin.merengue                         //title{Merengue} r1{2302,2303} a1{Juan Luis Guerra, Elvis Crespo}
+latin.cumbia                           //title{Cumbia} r1{2302,2309} a1{Los Ángeles Azules, Celso Piña}
+latin.bossanova                        //title{Bossa Nova} r1{406,1514,1515,2307,2308,3201} a1{João Gilberto, Antônio Carlos Jobim}
+latin.samba                            //title{Samba} r1{2306,2308,2325,2326} a1{Cartola, Beth Carvalho}
+latin.mpb                              //title{MPB} r1{2306,2307} a1{Caetano Veloso, Gilberto Gil}
+latin.tropicalia                       //title{Tropicália} r1{2302,2305} a1{Os Mutantes, Gal Costa}
+latin.tango                            //title{Tango} r1{2311,2318} a1{Carlos Gardel, Astor Piazzolla}
+latin.flamenco                         //title{Flamenco} r1{1900,1913,2310,2318,2500,2511} a1{Paco de Lucía, Camarón de la Isla}
+latin.ranchera                         //title{Ranchera} r1{2313,2314} a1{Vicente Fernández, José Alfredo Jiménez}
+latin.mariachi                         //title{Mariachi} r1{2312,2314} a1{Mariachi Vargas de Tecalitlán}
+latin.norteno                          //title{Norteño} r1{2312,2313} a1{Los Tigres del Norte, Ramón Ayala}
+latin.banda                            //title{Banda} r1{2316,2317} a1{Banda MS, Banda El Recodo}
+latin.corridos                         //title{Corridos} r1{2315,2317} a1{Los Tigres del Norte, Chalino Sánchez}
+latin.corridos.tumbados                //title{Corridos Tumbados} r1{2315,2316} a1{Peso Pluma, Natanael Cano}
+latin.bolero                           //title{Bolero} r1{2310,2311} a1{Los Panchos, Lucho Gatica}
+latin.dembow                           //title{Dembow} r1{513,1308,2301,2320} a1{El Alfa, Chimbala}
+latin.urbano                           //title{Urbano Latino} r1{31,1014,1015,2109,2301,2319} a1{Rauw Alejandro, Ozuna}
+latin.rock                             //title{Latin Rock} r1{31,2322} a1{Maná, Soda Stereo}
+latin.alternative                      //title{Latin Alternative} r1{31,2321} a1{Café Tacvba, Bomba Estéreo}
+latin.forro                            //title{Forró} r1{2324,2325} a1{Luiz Gonzaga, Dominguinhos}
+latin.sertanejo                        //title{Sertanejo} r1{2323,2325} a1{Marília Mendonça, Gusttavo Lima}
+latin.pagode                           //title{Pagode} r1{2307,2323,2324,2326} a1{Só Pra Contrariar, Sorriso Maroto}
+latin.axe                              //title{Axé} r1{2307,2325} a1{Ivete Sangalo, Daniela Mercury}
+
+// AFRICAN 2400–2499
+african                                //iota=2400 title{African} #root r1{500,2300,2500} spotify{African Music} apple{African} a1{Burna Boy, Youssou N'Dour}
+african.beat                    //title{Afrobeat} r1{1302,1516,1518,2407} a1{Fela Kuti, Tony Allen}
+african.beats                   //title{Afrobeats} r1{2403,2404,2407,2408} a1{Wizkid, Davido}
+african.pop                     //title{Afropop} r1{2402,2404,2414,2415} a1{Ayra Starr, Yemi Alade}
+african.fusion                  //title{Afro-Fusion} r1{2402,2403} a1{Burna Boy, Omah Lay}
+african.amapiano                    //title{Amapiano} r1{602,621,2406,2413} a1{Kabza De Small, DJ Maphorisa}
+african.gqom                        //title{Gqom} r1{2405,2409,2410,2413} a1{DJ Lag, Babes Wodumo}
+african.highlife                    //title{Highlife} r1{1302,2401,2402,2408,2411,2412} a1{E.T. Mensah, Osibisa}
+african.hiplife                     //title{Hiplife} r1{2402,2407} a1{Reggie Rockstone, Sarkodie}
+african.kuduro                      //title{Kuduro} r1{2406,2410} a1{Buraka Som Sistema, Titica}
+african.kizomba                     //title{Kizomba} r1{2406,2409} a1{Anselmo Ralph, C4 Pedro}
+african.soukous                     //title{Soukous} r1{2407,2412} a1{Kanda Bongo Man, Papa Wemba}
+african.mbalax                      //title{Mbalax} r1{2407,2411} a1{Youssou N'Dour, Baaba Maal}
+african.kwaito                      //title{Kwaito} r1{2405,2406} a1{Mandoza, TKZee}
+african.bongoflava                  //title{Bongo Flava} r1{2403,2415} a1{Diamond Platnumz, Ali Kiba}
+african.alte                        //title{Alté} r1{2403,2414} a1{Odunsi, Santi}
+african.folk                    //title{Afro-Folk} r1{2417,2418} a1{Fatoumata Diawara, Blick Bassy}
+african.desertblues                 //title{Desert Blues} r1{2416,2418} a1{Tinariwen, Ali Farka Touré}
+african.maskandi                    //title{Maskandi} r1{2416,2417} a1{Phuzekhemisi, Shwi Nomtekhala}
+
+// WORLD 2500–2599
+world                                  //iota=2500 title{World} #root r1{1900,2300,2400} spotify{World Music} apple{Worldwide} a1{Buena Vista Social Club, Loreena McKennitt}
+world.arabic                           //title{Arabic Music} r1{32,2502,2503,2510} a1{Fairuz, Umm Kulthum}
+world.turkish                          //title{Turkish Music} r1{2501,2503} a1{Tarkan, Sezen Aksu}
+world.persian                          //title{Persian Music} r1{2501,2502} a1{Googoosh, Mohammad-Reza Shajarian}
+world.indian                           //title{Indian Music} r1{2505,2506} a1{A.R. Rahman, Lata Mangeshkar}
+world.indian.bollywood                 //title{Bollywood} r1{2504,2506} a1{Arijit Singh, Shreya Ghoshal}
+world.bhangra                          //title{Bhangra} r1{2504,2505} a1{Panjabi MC, Daler Mehndi}
+world.indian.hindustani                //title{Hindustani Classical} r1{2508,2509} a1{Ravi Shankar, Zakir Hussain}
+world.indian.carnatic                  //title{Carnatic} r1{2507,2509} a1{M.S. Subbulakshmi, L. Subramaniam}
+world.qawwali                          //title{Qawwali} r1{2507,2508} a1{Nusrat Fateh Ali Khan, Sabri Brothers}
+world.rai                              //title{Raï} r1{32,2501} a1{Khaled, Cheb Mami}
+world.fado                             //title{Fado} r1{1913,2311} a1{Amália Rodrigues, Mariza}
+world.rebetiko                         //title{Rebetiko} r1{2513,2514} a1{Markos Vamvakaris, Vassilis Tsitsanis}
+world.balkan                           //title{Balkan} r1{2512,2514} a1{Goran Bregović, Fanfare Ciocărlia}
+world.klezmer                          //title{Klezmer} r1{2512,2513} a1{The Klezmatics, Giora Feidman}
+world.enka                             //title{Enka} r1{13,2516,2517} a1{Hibari Misora, Sayuri Ishikawa}
+world.kayokyoku                        //title{Kayōkyoku} r1{13,2515,2517} a1{Momoe Yamaguchi, Akina Nakamori}
+world.trot                             //title{Trot} r1{2515,2516} a1{Lim Young-woong, Jang Yoon-jeong}
+world.lukthung                         //title{Luk Thung} r1{2519,2520} a1{Pumpuang Duangjan, Tai Orathai}
+world.morlam                           //title{Mor Lam} r1{2518,2520} a1{Jintara Poonlarp, Banyen Rakkaen}
+world.dangdut                          //title{Dangdut} r1{2518,2519} a1{Rhoma Irama, Via Vallen}
+world.gamelan                          //title{Gamelan} r1{2527}
+world.zouk                             //title{Zouk} r1{2523,2525} a1{Kassav, Zouk Machine}
+world.soca                             //title{Soca} r1{2103,2522,2524,2525} a1{Machel Montano, Bunji Garlin}
+world.calypso                          //title{Calypso} r1{2103,2523} a1{Mighty Sparrow, Lord Kitchener}
+world.kompa                            //title{Kompa} r1{2522,2523} a1{Tabou Combo, T-Vice}
+world.hawaiian                         //title{Hawaiian} r1{1903,3201} a1{Israel Kamakawiwoʻole, Kealiʻi Reichel}
+world.fusion                           //title{World Fusion} r1{2521} a1{Dead Can Dance, Afro Celt Sound System}
+world.throatsinging                    //title{Throat Singing} r1{1908,2703} a1{Huun-Huur-Tu, Yat-Kha}
+
+// CLASSICAL 2600–2699
+classic                              //iota=2600 title{Classical} #root r1{1500,2700,3000} spotify{Classical} apple{Classical} a1{Mozart, Beethoven}
+classic.medieval                     //title{Medieval} r1{2602,2619} a1{Hildegard von Bingen}
+classic.renaissance                  //title{Renaissance} r1{2601,2619} a1{Josquin des Prez, Palestrina}
+classic.baroque                      //title{Baroque} r1{2604,2613} a1{Bach, Vivaldi}
+classic.period                       //title{Classical Period} r1{2603,2613} a1{Mozart, Haydn}
+classic.romantic                     //title{Romantic} r1{2606,2616} a1{Chopin, Liszt}
+classic.impressionist                //title{Impressionism} r1{2605,2616} a1{Debussy, Ravel}
+classic.neo                          //title{Neo-Classical} r1{2608,2609} a1{Stravinsky, Prokofiev}
+classic.modern                       //title{Modern Classical} r1{2607,2609,2610,2618} a1{Max Richter, Ólafur Arnalds}
+classic.contemporary                 //title{Contemporary Classical} r1{2607,2608} a1{Arvo Pärt, John Adams}
+classic.minimalism                   //title{Minimalism} r1{2608,2618} a1{Philip Glass, Steve Reich}
+classic.orchestral                   //title{Orchestral} r1{129,2612,3001,3202}
+classic.symphony                     //title{Symphonic} r1{2611,3001}
+classic.chamber                      //title{Chamber Music} r1{15,16,1508,1522,2603,2604}
+classic.opera                        //title{Opera} r1{2617,2620} a1{Verdi, Puccini}
+classic.choral                       //title{Choral} r1{2900,2909} a1{Eric Whitacre, John Rutter}
+classic.piano                        //title{Classical Piano} r1{2605,2606} a1{Glenn Gould, Martha Argerich}
+classic.crossover                    //title{Classical Crossover} r1{2614,2620} a1{Andrea Bocelli, Sarah Brightman}
+classic.piano.contemporary           //title{Contemporary Piano} r1{2608,2610} a1{Ludovico Einaudi, Nils Frahm}
+classic.early                        //title{Early Music} r1{2601,2602}
+classic.operetta                     //title{Operetta} r1{2614,2617,3005,3006} a1{Jacques Offenbach, Franz Lehár}
+
+// AMBIENT 2700–2799
+ambient                                //iota=2700 title{Ambient} #root r1{400,2800,3000,3100} spotify{Ambient} apple{Electronic} a1{Brian Eno, Stars of the Lid}
+ambient.dark                           //title{Dark Ambient} r1{436,1524,1705,2703,2711,3009,3404} a1{Lustmord, Atrium Carceri}
+ambient.space                          //title{Space Ambient} r1{2709,2710} a1{Steve Roach, Robert Rich}
+ambient.drone                          //title{Drone} r1{1908,2528,2701,2711} a1{William Basinski, Tim Hecker}
+ambient.dub                            //title{Ambient Dub} r1{404,812,2705,2706} a1{The Orb, Higher Intelligence Agency}
+ambient.house                          //title{Ambient House} r1{600,2704,2706} a1{The Orb, The KLF}
+ambient.techno                         //title{Ambient Techno} r1{700,706,709,2704,2705} a1{Biosphere, early Aphex Twin}
+ambient.pop                            //title{Ambient Pop} r1{1,3,204,424} a1{Grouper, Julianna Barwick}
+ambient.organic                        //title{Organic Ambient} r1{2712,2807} a1{Hiroshi Yoshimura, Green-House}
+ambient.deep                           //title{Deep Ambient} r1{2702,2710} a1{36, Loscil}
+ambient.drone.ambient                  //title{Ambient Drone} r1{2702,2709} a1{Hammock, A Winged Victory for the Sullen}
+ambient.isolationism                   //title{Isolationism} r1{2701,2703} a1{Thomas Köner, Lull}
+ambient.environmental                  //title{Environmental Music} r1{2708,2807} a1{Hiroshi Yoshimura, Satoshi Ashikawa}
+
+// EXPERIMENTAL 2800–2899
+exp                           //iota=2800 title{Experimental} #root r1{200,400,1500,2600,2700} spotify{Experimental} apple{Alternative} a1{John Cage, Laurie Anderson}
+exp.avantgarde                //title{Avant-Garde} r1{2806,2808} a1{John Zorn, Meredith Monk}
+exp.noise                     //title{Noise} r1{2803,2813} a1{Merzbow, Masonna}
+exp.noise.harsh               //title{Harsh Noise} r1{2802,2813} a1{Incapacitants, Prurient}
+exp.musiqueconcrete           //title{Musique Concrète} r1{435,2805,2806,2811} a1{Pierre Schaeffer, Pierre Henry}
+exp.soundcollage              //title{Sound Collage} r1{2804,2811} a1{Negativland, The Books}
+exp.soundart                  //title{Sound Art} r1{435,2801,2804,2808} a1{Christina Kubisch, Ryoji Ikeda}
+exp.fieldrecording            //title{Field Recording} r1{2708,2712} a1{Chris Watson, Francisco López}
+exp.freeimprovisation         //title{Free Improvisation} r1{1506,1517,2801,2806} a1{Derek Bailey, Evan Parker}
+exp.electronic                //title{Experimental Electronic} r1{402} a1{Arca, Oneohtrix Point Never}
+exp.rock                      //title{Experimental Rock} r1{112,206,211} a1{Can, The Residents}
+exp.tapemusic                 //title{Tape Music} r1{2804,2805} a1{Delia Derbyshire, Vladimir Ussachevsky}
+exp.microsound                //title{Microsound} r1{402,430,2813} a1{Ryoji Ikeda, Taylor Deupree}
+exp.lowercase                 //title{Lowercase} r1{430,2802,2803,2812} a1{Steve Roden}
+
+// GOSPEL 2900–2999
+gospel                                 //iota=2900 title{Gospel} #root r1{1100,1200,1600,2615,2909} spotify{Gospel} apple{Christian & Gospel} a1{Mahalia Jackson, Kirk Franklin}
+gospel.traditional                     //title{Traditional Gospel} r1{2904,2909} a1{The Staple Singers, Mahalia Jackson}
+gospel.contemporary                    //title{Contemporary Gospel} r1{2903,2908} a1{Kirk Franklin, Tasha Cobbs Leonard}
+gospel.urban                           //title{Urban Gospel} r1{908,2902,2907,2908} a1{Mary Mary, Kierra Sheard}
+gospel.southern                        //title{Southern Gospel} r1{2901,2909} a1{Gaither Vocal Band, The Cathedrals}
+gospel.christianpop                    //title{Christian Pop} r1{2906,2908} a1{Amy Grant, Lauren Daigle}
+gospel.christianrock                   //title{Christian Rock} r1{2905,2908} a1{Switchfoot, Skillet}
+gospel.christianhiphop                 //title{Christian Hip-Hop} r1{908,2903} a1{Lecrae, Andy Mineo}
+gospel.worship                         //title{Worship} r1{2902,2903,2905,2906} a1{Hillsong Worship, Chris Tomlin}
+gospel.spirituals                      //title{Spirituals} r1{2615,2901,2904} a1{Paul Robeson, Marian Anderson}
+
+// SOUNDTRACK 3000–3099
+soundtrack                             //iota=3000 title{Soundtrack} #root r1{400,2600,2700} spotify{Soundtrack} apple{Soundtrack} a1{Hans Zimmer, John Williams}
+soundtrack.film                        //title{Film Score} r1{2611,2612,3002,3003,3010,3011} a1{Ennio Morricone, Alexandre Desplat}
+soundtrack.tv                          //title{TV Score} r1{3001,3003} a1{Ramin Djawadi, Bear McCreary}
+soundtrack.game                        //title{Game Soundtrack} r1{2,8,3001,3002,3004} a1{Nobuo Uematsu, Yoko Shimomura}
+soundtrack.anime                       //title{Anime Soundtrack} r1{8,3003} apple{Anime} a1{Joe Hisaishi, Yoko Kanno}
+soundtrack.musical                     //title{Musical} r1{2620,3006} a1{Andrew Lloyd Webber, Stephen Sondheim}
+soundtrack.broadway                    //title{Broadway} r1{2620,3005} a1{Stephen Schwartz, Lin-Manuel Miranda}
+soundtrack.trailer                     //title{Trailer Music} r1{3008,3009} a1{Two Steps from Hell, Audiomachine}
+soundtrack.epic                        //title{Epic Music} r1{3007,3009} a1{Thomas Bergersen, Really Slow Motion}
+soundtrack.cinematic                   //title{Cinematic} r1{2701,3007,3008,3404} a1{Clint Mansell, Jóhann Jóhannsson}
+soundtrack.production                  //title{Production Music} r1{3001,3011}
+soundtrack.library                     //title{Library Music} r1{3001,3010} a1{Alan Hawkshaw, Keith Mansfield}
+
+// NEW AGE 3100–3199
+newage                                 //iota=3100 title{New Age} #root r1{2600,2700,3200} spotify{New Age} apple{New Age} a1{Enya, Yanni}
+newage.meditation                      //title{Meditation} r1{3102,3103,3104,3108} a1{Deuter, Karunesh}
+newage.relaxation                      //title{Relaxation} r1{3101,3103} a1{Liquid Mind, Kevin Kern}
+newage.healing                         //title{Healing Music} r1{3101,3102}
+newage.yoga                            //title{Yoga Music} r1{3101,3108} a1{Deva Premal, Snatam Kaur}
+newage.sleep                           //title{Sleep Music} r1{3106,3107}
+newage.nature                          //title{Nature Music} r1{3105,3107}
+newage.binauralbeats                   //title{Binaural Beats} r1{3105,3106}
+newage.spiritual                       //title{Spiritual Music} r1{3101,3104,3109,3110} a1{Kitaro, Secret Garden}
+newage.celtic                          //title{Celtic New Age} r1{3108,3110} a1{Enya, Medwyn Goodall}
+newage.ethnic                          //title{Ethnic New Age} r1{3108,3109} a1{Deep Forest, Karunesh}
+
+// EASY LISTENING 3200–3299
+easy                          //iota=3200 title{Easy Listening} #root r1{1,405,406,1200,1500,3100} spotify{Easy Listening} apple{Easy Listening} a1{Burt Bacharach, Herb Alpert}
+easy.exotica                  //title{Exotica} r1{406,1903,2306,2526} a1{Martin Denny, Les Baxter}
+easy.beautiful                //title{Beautiful Music} r1{129,2611} a1{Mantovani, Percy Faith}
+easy.pop           //title{Traditional Pop} r1{1913,3204,3205,3206} a1{Frank Sinatra, Tony Bennett}
+easy.vocalpop                 //title{Vocal Pop} r1{22,36,3203,3206} a1{Michael Bublé, Josh Groban}
+easy.cabaret                  //title{Cabaret} r1{1913,3203} a1{Liza Minnelli, Marlene Dietrich}
+easy.crooner                  //title{Crooner} r1{3203,3204} a1{Dean Martin, Bing Crosby}
+
+// CHILDREN 3300–3399
+children                               //iota=3300 title{Children's Music} #root r1{1,1900} spotify{Children's Music} apple{Children's Music}
+children.rhymes                 //title{Nursery Rhymes} r1{3302,3304}
+children.lullabies                     //title{Lullabies} r1{3301,3304}
+children.pop                           //title{Kids Pop} r1{21,3304}
+children.edu                   //title{Educational Music} r1{21,3301,3302,3303}
+
+// HOLIDAY 3400–3499
+holiday                                //iota=3400 title{Holiday} #root r1{1,1500,2900} spotify{Holiday} apple{Holiday}
+holiday.christmas                      //title{Christmas} r1{3402,3403}
+holiday.christmas.pop                  //title{Christmas Pop} r1{1,3401,3403}
+holiday.christmas.jazz                 //title{Christmas Jazz} r1{1500,3401,3402}
+holiday.halloween                      //title{Halloween} r1{2701,3009}
+
+// OTHER 9900–9999
+other                                  //iota=10000 title{Other} r1{}
