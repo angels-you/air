@@ -296,6 +296,7 @@ services:
     command: ["python", "-m", "app.download"]
     environment:
       HF_HUB_OFFLINE: "0"
+      HF_HOME: /tmp/hf
     volumes:
       - muq-models:/models/muq
 

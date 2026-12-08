@@ -11,9 +11,10 @@ ARG TORCH_INDEX=https://download.pytorch.org/whl/cpu
 # BAKE_WEIGHTS=1 puts the pinned weights (5.1 GB) into the image; the
 # default keeps them in the volume /models/muq filled by `python -m app.download`
 ARG BAKE_WEIGHTS=0
+# HF_HOME: not under /tmp/.cache, which an emulated build leaves owned by root
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PIP_NO_CACHE_DIR=1 \
     HF_HUB_DISABLE_TELEMETRY=1 DO_NOT_TRACK=1 TOKENIZERS_PARALLELISM=false \
-    MUQ_MODELS_DIR=/models/muq HOME=/tmp
+    MUQ_MODELS_DIR=/models/muq HOME=/tmp HF_HOME=/tmp/hf
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg libsndfile1 ca-certificates && rm -rf /var/lib/apt/lists/*
 WORKDIR /srv
 COPY requirements.txt .

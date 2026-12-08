@@ -113,8 +113,10 @@ fi
 on() { if [ -n "$1" ]; then echo true; else echo false; fi; }
 
 # the model containers and their settings in air. A container that runs the
-# pulled image on its port already is left alone. essentia and muq keep their
-# weights in a volume, filled before the first start.
+# pulled image on its port already is left alone, unless docker reports it
+# unhealthy. essentia and muq keep their weights in a volume, filled before
+# the start: a model whose weights did not download is not started, and the
+# next run tries again.
 START=""
 SERVICES=""
 for n in $ALL; do
@@ -131,21 +133,24 @@ for n in $ALL; do
   img=angelsyou/air-$n:$MODELS_VERSION
   SERVICES="$SERVICES -e ${key}_ENABLED=true -e ${key}_URL=http://air-$n:$inner"
 
-  fill=""
+  fill=":"
   case "$n" in
     essentia) fill="docker run --rm --platform linux/amd64 -v air-essentia-models:/models -e ESSENTIA_MODELS_DIR=/models/essentia --entrypoint python $img download.py" ;;
-    muq)      fill="docker run --rm -v air-muq-models:/models/muq -e HF_HUB_OFFLINE=0 $img python -m app.download" ;;
+    muq)      fill="docker run --rm -v air-muq-models:/models/muq -e HF_HUB_OFFLINE=0 -e HF_HOME=/tmp/hf $img python -m app.download" ;;
   esac
 
   START="$START
 echo air-$n: $BIND:$port
 docker pull -q $img
-if [ \"\$(docker inspect -f '{{.Image}}' air-$n 2>/dev/null)\" != \"\$(docker image inspect -f '{{.Id}}' $img)\" ] || ! docker port air-$n 2>/dev/null | grep -q \":$port\$\"; then
-  $fill
-  docker rm -f air-$n 2>/dev/null
-  docker run -d --name air-$n --network air -p $BIND:$port:$inner --restart=always --memory $memory \\
-    --read-only --cap-drop ALL --security-opt no-new-privileges:true --init \\
-    $* $img
+if [ \"\$(docker inspect -f '{{.Image}}' air-$n 2>/dev/null)\" != \"\$(docker image inspect -f '{{.Id}}' $img)\" ] || ! docker port air-$n 2>/dev/null | grep -q \":$port\$\" || [ \"\$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{end}}' air-$n 2>/dev/null)\" = unhealthy ]; then
+  if $fill; then
+    docker rm -f air-$n 2>/dev/null
+    docker run -d --name air-$n --network air -p $BIND:$port:$inner --restart=always --memory $memory \\
+      --read-only --cap-drop ALL --security-opt no-new-privileges:true --init \\
+      $* $img
+  else
+    echo \"air-$n: the weights did not download, not started\"
+  fi
 fi"
 done
 for n in $MODELS; do model "$n" >/dev/null; done
