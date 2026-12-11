@@ -1,0 +1,29 @@
+syntax = "proto3";
+
+package air.v1;
+
+option go_package = "github.com/angels-you/air/proto;proto";
+
+// Air: one call = one job. Job and Report carry the json of the public
+// models github.com/angels-you/air/models (the same json as on NATS):
+//
+//	Analyze  models.Job -> models.Result
+//
+// A job that ran is always answered with its report, a failed one too
+// (status failed, the errors say why). A gRPC status means there is no
+// report: Unauthenticated, InvalidArgument (the job is not json of
+// models.Job), Canceled, DeadlineExceeded, Unavailable.
+// The token is the metadata "authorization: Bearer <GRPC_TOKEN>".
+service Air {
+  rpc Analyze(Job) returns (Report);
+}
+
+// Job is the json of models.Job
+message Job {
+  bytes json = 1;
+}
+
+// Report is the json of models.Result
+message Report {
+  bytes json = 1;
+}

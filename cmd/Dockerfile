@@ -74,8 +74,9 @@ LABEL org.opencontainers.image.title="air" \
 # /etc/reporter/config to set prices and profiles.
 USER 10001:10001
 VOLUME ["/tmp/reporter"]
-# 8080 health and metrics; 11000 the check page when PORT=11000
-EXPOSE 8080 11000
+# 8080 health and metrics; 11000 the check page when PORT=11000; 9090 gRPC
+# when GRPC_PORT=9090
+EXPOSE 8080 11000 9090
 STOPSIGNAL SIGTERM
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 CMD ["air", "health"]
 ENTRYPOINT ["air"]

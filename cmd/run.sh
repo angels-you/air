@@ -16,7 +16,8 @@
 #   GPU=1 MODELS=1 cmd/run.sh      the GPU images of the models (NVIDIA host, see cmd/services.sh)
 #   APP_ENV=stage cmd/run.sh       another environment than the env file
 #   cmd/run.sh stop                stops air, the model services and the local nats
-# With PORT set in the env file the check page is published on that port.
+# With PORT set in the env file the check page is published on that port,
+# with GRPC_PORT the gRPC server.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -130,6 +131,14 @@ if [ -n "$PAGE_PORT" ]; then
   echo "page: http://localhost:$PAGE_PORT"
 fi
 
+# gRPC: GRPC_PORT of the env file, published on the same host port
+RPC_PORT=$( (cat "$ENV_TMP"/* 2>/dev/null | grep -E '^GRPC_PORT=' || true) | tail -1 | cut -d= -f2)
+RPC_ARGS=()
+if [ -n "$RPC_PORT" ]; then
+  RPC_ARGS=(-p "$RPC_PORT:$RPC_PORT")
+  echo "grpc: localhost:$RPC_PORT"
+fi
+
 # air in the foreground: Ctrl+C stops it gracefully
 docker rm -f air >/dev/null 2>&1 || true
 docker run --rm --name air \
@@ -142,4 +151,5 @@ docker run --rm --name air \
   --stop-timeout 75 \
   -p 8080:8080 \
   ${PAGE_ARGS[@]+"${PAGE_ARGS[@]}"} \
+  ${RPC_ARGS[@]+"${RPC_ARGS[@]}"} \
   "$IMAGE:$VERSION"

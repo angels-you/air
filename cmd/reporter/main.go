@@ -34,6 +34,7 @@ import (
 	"github.com/angels-you/air/internal/config"
 	"github.com/angels-you/air/internal/downloader"
 	"github.com/angels-you/air/internal/genres"
+	airgrpc "github.com/angels-you/air/internal/grpc"
 	"github.com/angels-you/air/internal/health"
 	"github.com/angels-you/air/internal/jobs"
 	"github.com/angels-you/air/internal/logx"
@@ -386,7 +387,7 @@ func (a *app) start(ctx context.Context) error {
 		"version", cfg.AppVersion, "env", cfg.AppEnv, "worker_id", cfg.WorkerID,
 		"nats_in", cfg.NATS.In, "nats_complete", cfg.NATS.ResultComplete, "consumer", cfg.NATS.Consumer,
 		"workers", cfg.Workers, "profile", cfg.DefaultProfile, "max_cost", cfg.MaxCost,
-		"providers", strings.Join(a.registry.Enabled(), ","), "health_port", cfg.HealthPort, "page_port", cfg.Port)
+		"providers", strings.Join(a.registry.Enabled(), ","), "health_port", cfg.HealthPort, "page_port", cfg.Port, "grpc_port", cfg.GRPC.Port)
 
 	return nil
 }
@@ -434,6 +435,10 @@ func (a *app) serve(ctx context.Context) {
 	if cfg.Port > 0 {
 		a.page(ctx)
 	}
+
+	if cfg.GRPC.Enabled() {
+		a.rpc(ctx)
+	}
 }
 
 // page starts the check page on PORT.
@@ -474,6 +479,44 @@ func (a *app) page(ctx context.Context) {
 			a.errc <- errors.New("page: stopped")
 		}
 	}()
+}
+
+// rpc starts the gRPC server on GRPC_PORT.
+func (a *app) rpc(ctx context.Context) {
+	cfg := a.cfg
+
+	srv := &airgrpc.Server{
+		Pipeline:   a.pipeline,
+		Token:      cfg.GRPC.Token,
+		Jobs:       cfg.GRPC.Jobs,
+		JobTimeout: cfg.Timeout,
+		Log:        a.log,
+	}
+
+	lis, err := net.Listen("tcp", ":"+strconv.Itoa(cfg.GRPC.Port))
+	if err != nil {
+		a.errc <- fmt.Errorf("grpc: listen :%d: %w", cfg.GRPC.Port, err)
+		return
+	}
+
+	a.log.Info("air: grpc server", "port", cfg.GRPC.Port, "jobs", cfg.GRPC.Jobs)
+
+	a.wg.Add(1)
+	go a.rpcServe(ctx, srv, lis)
+}
+
+// rpcServe runs the gRPC server until ctx ends; a failure or an early
+// stop goes to errc.
+func (a *app) rpcServe(ctx context.Context, srv *airgrpc.Server, lis net.Listener) {
+	defer a.wg.Done()
+
+	err := srv.Serve(ctx, lis, a.cfg.ShutdownTimeout)
+	switch {
+	case err != nil:
+		a.errc <- fmt.Errorf("grpc: %w", err)
+	case ctx.Err() == nil:
+		a.errc <- errors.New("grpc: stopped")
+	}
 }
 
 // pageOrder is the order of the profiles on the page.

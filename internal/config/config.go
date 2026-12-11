@@ -78,6 +78,9 @@ type Config struct {
 	Pass    string `env:"PASS"`     // the password of the page; empty: none (required in production)
 	WebJobs int    `env:"WEB_JOBS"` // checks of the page at once; more wait
 
+	// the gRPC server (internal/grpc): off unless GRPC_PORT is set
+	GRPC GRPC `prefix:"GRPC_"`
+
 	// report contents
 	RawResults       bool `env:"RAW_RESULTS"`
 	EmbeddingsOn     bool `env:"EMBEDDINGS_ENABLED"`
@@ -229,6 +232,8 @@ func (a *Config) defaults() {
 	a.Port = 0
 	a.Pass = ""
 	a.WebJobs = 2
+
+	a.GRPC.defaults()
 
 	a.RawResults = false
 	a.EmbeddingsOn = true
@@ -388,6 +393,7 @@ func (a *Config) Validate() error {
 
 	errs = append(errs, a.validateDirs()...)
 	errs = append(errs, a.NATS.validate()...)
+	errs = append(errs, a.GRPC.validate(a.HealthPort, a.Port)...)
 	errs = append(errs, a.OpenAI.Validate()...)
 
 	if a.HealthPort < 1 || a.HealthPort > 65535 {
@@ -433,7 +439,7 @@ func (a *Config) Secrets() []string {
 		a.ReccoBeats.APIKey, a.LastFM.APIKey, a.AudD.APIKey,
 		a.ACRCloud.AccessKey, a.ACRCloud.AccessSecret,
 		a.Cyanite.APIKey, a.Bridge.APIKey, a.MusiMap.APIKey, a.AIMS.APIKey, a.MusicAtlas.APIKey, a.TrackTag.APIKey,
-		a.Pass,
+		a.Pass, a.GRPC.Token,
 	}
 
 	var out []string

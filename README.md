@@ -37,6 +37,7 @@ AIR has no database and no job HTTP API. Its only state is in NATS: KV for job l
 - [Local model services](#local-model-services)
 - [Check page](#check-page)
 - [Go client](#go-client)
+- [gRPC](#grpc)
 - [Observability](#observability)
 - [Security](#security)
 - [Tests](#tests)
@@ -133,7 +134,7 @@ docker run -d --name air --network air \
 - **Environment.** Every key has a default in the code, and the image sets none. `NATS_URL` defaults to `nats://nats:4222`. Add `OPENAI_API_KEY` and `OPENAI_SUMMARY_MODEL` for the summary. Pass a whole file with `--env-file`; `docker run` takes its values literally, so the file must not quote values or put a comment after one.
 - **`/tmp/reporter`** holds the audio of running jobs only. Mount a volume or a tmpfs there. The folder belongs to uid 10001, the user of the image.
 - **`/etc/reporter/config`** holds `profiles.json` and `pricing.json`. The image ships every price as `null`. Mount your own folder with both files to set prices and profiles.
-- **Ports.** 8080 is health, readiness, provider state and metrics. 11000 is the check page when `PORT=11000` is set; publish it with `-p 11000:11000`.
+- **Ports.** 8080 is health, readiness, provider state and metrics. 11000 is the check page when `PORT=11000` is set; publish it with `-p 11000:11000`. gRPC listens on `GRPC_PORT` when it is set, for example 9090; publish it the same way.
 - **Stop.** The image stops on SIGTERM and gives running jobs `SHUTDOWN_TIMEOUT` (60 s) to finish, so allow more than that with `--stop-timeout`.
 - **Health.** The image has a `HEALTHCHECK` (`air health`). `air version` prints the version and `air providers` prints the state of every provider as JSON, for example `docker exec air air providers`.
 
@@ -572,10 +573,12 @@ API: `GET /api/session`, `POST /api/login`, `POST /api/logout`, `GET /api/info`,
 
 ## Go client
 
-`github.com/angels-you/air/client` is the public client over NATS JetStream, in the types of `github.com/angels-you/air/models`. Sending a job and receiving its results are two independent sides: the sender gives the track id and forgets the job, and every result carries that id.
+There are two public clients, one per transport, both in the types of `github.com/angels-you/air/models`: `github.com/angels-you/air/client/nats` (package `airnats`) over NATS JetStream, described here, and `github.com/angels-you/air/client/grpc` (package `airgrpc`), described in [gRPC](#grpc). `client.NewJob` of `github.com/angels-you/air/client` makes a job for either.
+
+Over NATS, sending a job and receiving its results are two independent sides: the sender gives the track id and forgets the job, and every result carries that id.
 
 ```go
-c, err := client.New(ctx, client.Config{URL: "nats://nats:4222", Durable: "backend"})
+c, err := airnats.New(ctx, airnats.Config{URL: "nats://nats:4222", Durable: "backend"})
 defer c.Close()
 
 // 1. send a job with the track id (an integer or a string) and forget it
@@ -623,6 +626,10 @@ The other calls:
 | `Use(nc, cfg)` | A client on your own `*nats.Conn`. |
 
 Start from `client.NewJob` or `models.DefaultOptions()`: the zero `models.Options` turns every block off. A failed job reaches the handlers like any other: every part comes with status `failed`. The subject and stream names default to those of the service (`Config.In`, `Subjects`, `StreamOut`); the progress subject is set explicitly. The service must have started once, because it creates the streams.
+
+## gRPC
+
+A second way in, off by default: one call is one job, answered with the whole report in one response. `GRPC_PORT` turns it on and `GRPC_TOKEN` is required with it. The Go client is `github.com/angels-you/air/client/grpc`. The contract, the behaviour, the keys and the client are described in [docs/grpc/spec.md](docs/grpc/spec.md).
 
 ## Observability
 
@@ -684,9 +691,13 @@ cmd/test.sh        # go vet and go test -race -count=1 ./...
 |---|---|
 | `cmd/reporter/` | `main.go`: configuration, provider registration, health server, consumer |
 | `cmd/` | `Dockerfile` of the `air` image, `.env.example`, and the scripts: `lib.sh` (shared by the build and push scripts), `services/` (one push script per model image and `index.sh` with the progress), `build.sh`, `push.sh`, `run.sh`, `services.sh`, `deploy.sh`, `job.sh`, `test.sh` |
-| `client/` | The public Go client over NATS: send a job, subscribe to the parts of the reports and to the progress, all in the `models` types |
+| `client/` | `NewJob`: a job for either public Go client |
+| `client/nats/` | The public Go client over NATS: send a job, subscribe to the parts of the reports and to the progress, all in the `models` types |
+| `client/grpc/` | The public Go client over gRPC: one call, the whole report |
+| `proto/` | `air.proto` and the gRPC code generated from it (`make proto`) |
 | `models/` | The public contract: job, options, report and its parts, provider result, technical, music, summary, lyrics, embeddings, fingerprints, similarity, cost, usage |
 | `internal/config` | Every environment key, Docker secrets via `KEY_FILE`, validation |
+| `internal/grpc` | The gRPC server: token, job slots, the pipeline in process, shutdown |
 | `internal/nats` | JetStream consumer: ack after a confirmed publish, `InProgress`, backoff with jitter, payload limit, progress events |
 | `internal/storage` | NATS KV job locks and async ids, Object Store for paid provider results and reports |
 | `internal/jobs` | One job: validate, download, probe, plan, run, aggregate, assemble, clean up |

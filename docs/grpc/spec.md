@@ -1,0 +1,125 @@
+status: 🟢 worked — server, client and config implemented; go vet and go test -race pass for the whole repository, and a real run (the air binary, ffmpeg only, synthetic audio, the airgrpc client) returned reports, refused a wrong token, cancelled on disconnect and left no temp files
+updated: 2026-12-11
+
+# gRPC transport
+
+AIR accepts a job over gRPC and answers with the whole report in one
+response. It is a second way in, next to NATS JetStream. Off by default.
+
+# Decisions
+
+Taken by the project owner on 2026-12-11.
+
+- The service gets a gRPC server, the repository gets a Go client.
+- One call is one job. The answer is one message with the whole report
+  when the job has ended. No parts, no progress.
+- The instance that got the call runs the job itself. Nothing is published
+  to NATS and no report is stored.
+- A bearer token is required on every call.
+
+# Contract
+
+proto/air.proto, package air.v1, Go package github.com/angels-you/air/proto.
+
+```proto
+service Air {
+  rpc Analyze(Job) returns (Report);
+}
+
+message Job    { bytes json = 1; }  // models.Job
+message Report { bytes json = 1; }  // models.Result
+```
+
+The job and the report are the same JSON as on NATS: models.Job in,
+models.Result out. The token is the metadata
+"authorization: Bearer <GRPC_TOKEN>".
+
+# Answer
+
+A job that ran is always answered with its report, a failed one too: its
+status is failed and its errors say why. This is the rule of the pipeline
+and of the complete part on NATS.
+
+A gRPC status is returned only when there is no report.
+
+- Unauthenticated: no token or a wrong one.
+- InvalidArgument: the job is not JSON of models.Job.
+- Canceled, DeadlineExceeded: the caller left or its deadline passed
+  before the job ended.
+- Unavailable: the server is stopping.
+- ResourceExhausted: the job message is larger than 1 MiB.
+- Internal: the report could not be encoded.
+
+# Behaviour
+
+- The job is validated and run by jobs.Pipeline.Process, the same path as
+  a NATS delivery: schema, rules, download, plan, budget, providers,
+  summary, cost, temp folder cleanup.
+- An empty job_id or created is filled by the client, as Send of the NATS
+  client does.
+- A whole job is limited by REPORT_TIMEOUT.
+- At most GRPC_JOBS jobs run at once. More calls wait for a slot.
+- A caller that disconnects cancels its job. Temp files are removed.
+- On shutdown running jobs get SHUTDOWN_TIMEOUT to end, then are cut. The
+  server does not return before their temp folders are removed.
+- There is no idempotency by job_id here: the same job sent twice is
+  analyzed twice and paid twice. Use NATS when a job must survive a
+  restart or a retry.
+- The track id comes back exact: an integer as int64, a string as string.
+
+# Configuration
+
+```env
+GRPC_PORT=
+GRPC_TOKEN=
+GRPC_JOBS=2
+```
+
+- GRPC_PORT: empty or 0 is no gRPC. It must differ from HEALTH_PORT and
+  PORT.
+- GRPC_TOKEN: required in every environment when GRPC_PORT is set. A
+  secret: never logged, GRPC_TOKEN_FILE works as a Docker secret.
+- GRPC_JOBS: jobs at once, at least 1.
+
+The server speaks plain HTTP/2. TLS belongs to a proxy in front of it.
+
+# Layout
+
+- proto/: air.proto and the generated code, shared by both sides.
+- internal/grpc/: the server.
+- client/grpc/: the Go client, package airgrpc. The NATS client is its
+  neighbour client/nats/, package airnats; client.NewJob serves both.
+- internal/config/grpc.go: the GRPC_ keys.
+
+# Client
+
+```go
+c, err := airgrpc.Dial("air:9090", false, os.Getenv("GRPC_TOKEN"))
+if err != nil {
+	return err
+}
+defer c.Close()
+
+job := client.NewJob(12345, "https://storage.example.com/song.flac")
+job.Artist, job.Title = "TFNY", "It's All Right"
+
+res, err := c.Analyze(ctx, job)
+// err: the call failed, there is no report
+// res.Status: complete, partial or failed
+```
+
+- Dial(addr, tls, token, opts...): tls is false inside one network, true
+  behind a TLS proxy.
+- Analyze(ctx, job) returns *models.Result. Set a deadline on ctx not
+  shorter than REPORT_TIMEOUT of the service plus the wait for a slot.
+- A report can be large (embeddings): the client accepts messages up to
+  64 MiB by default.
+
+# Generation
+
+```bash
+make proto
+```
+
+Needs protoc, protoc-gen-go and protoc-gen-go-grpc. Never edit the
+generated files.

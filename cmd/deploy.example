@@ -53,6 +53,9 @@ CPU_CONCURRENCY=2
 # the check page: empty PORT is no page; with a PORT the PASS is required
 PORT=
 PASS=
+# gRPC: empty GRPC_PORT is no gRPC; with a GRPC_PORT the GRPC_TOKEN is required
+GRPC_PORT=
+GRPC_TOKEN=
 
 # --- the keys: every external provider -------------------------------------------
 # OpenAI: the summary of the report (key + summary model)
@@ -185,6 +188,7 @@ done
 for n in $MODELS; do model "$n" >/dev/null; done
 
 PAGE=${PORT:+-p $PORT:$PORT}
+RPC=${GRPC_PORT:+-p $GRPC_PORT:$GRPC_PORT}
 
 $RUN << EOF
 docker network create air 2>/dev/null
@@ -195,7 +199,7 @@ docker rm -f $NAME 2>/dev/null
 docker pull -q angelsyou/air:$VERSION
 docker run -d --restart=always \
     --network air \
-    -p 127.0.0.1:8080:8080 $PAGE \
+    -p 127.0.0.1:8080:8080 $PAGE $RPC \
     -v $NAME-tmp:/tmp/reporter \
     --stop-timeout 75 \
     --log-opt max-size=50m --log-opt max-file=5 \
@@ -223,6 +227,8 @@ docker run -d --restart=always \
     -e CPU_CONCURRENCY=$CPU_CONCURRENCY \
     -e PORT='$PORT' \
     -e PASS='$PASS' \
+    -e GRPC_PORT='$GRPC_PORT' \
+    -e GRPC_TOKEN='$GRPC_TOKEN' \
     -e OPENAI_ENABLED=$(on "$OPENAI_KEY") \
     -e OPENAI_API_KEY='$OPENAI_KEY' \
     -e OPENAI_SUMMARY_MODEL='$OPENAI_MODEL' \

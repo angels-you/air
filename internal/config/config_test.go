@@ -15,7 +15,7 @@ func clean(t *testing.T, env map[string]string) {
 	t.Helper()
 	for _, kv := range os.Environ() {
 		k, _, _ := strings.Cut(kv, "=")
-		for _, p := range []string{"NATS_", "OPENAI_", "APP_", "REPORT_", "CLAP_", "WHISPER_", "CONDENSE_", "ALLOWED_", "ALLOW_", "TEMP_", "NO_TRAINING", "PORT", "PASS", "WEB_", "HEALTH_"} {
+		for _, p := range []string{"NATS_", "OPENAI_", "APP_", "REPORT_", "CLAP_", "WHISPER_", "CONDENSE_", "ALLOWED_", "ALLOW_", "TEMP_", "NO_TRAINING", "PORT", "PASS", "WEB_", "HEALTH_", "GRPC_"} {
 			if strings.HasPrefix(k, p) {
 				t.Setenv(k, "")
 				os.Unsetenv(k)
@@ -172,5 +172,69 @@ func TestPage(t *testing.T) {
 	_, err = Load()
 	if err == nil || !strings.Contains(err.Error(), "HEALTH_PORT") {
 		t.Fatalf("the same port: %v", err)
+	}
+}
+
+// TestGRPC: the GRPC_ keys, off by default; the token is a secret.
+func TestGRPC(t *testing.T) {
+	clean(t, map[string]string{"APP_ENV": "dev"})
+	c, err := Load()
+	if err != nil || c.GRPC.Enabled() || c.GRPC.Port != 0 || c.GRPC.Token != "" || c.GRPC.Jobs != 2 {
+		t.Fatalf("grpc defaults: %+v %v", c, err)
+	}
+
+	clean(t, map[string]string{"APP_ENV": "prod", "GRPC_PORT": "9090", "GRPC_TOKEN": "grpc-token-123", "GRPC_JOBS": "3"})
+	c, err = Load()
+	if err != nil || !c.GRPC.Enabled() || c.GRPC.Port != 9090 || c.GRPC.Token != "grpc-token-123" || c.GRPC.Jobs != 3 {
+		t.Fatalf("grpc: %+v %v", c, err)
+	}
+
+	secrets := c.Secrets()
+	if len(secrets) != 1 || secrets[0] != "grpc-token-123" {
+		t.Fatalf("the token is not a secret: %d", len(secrets))
+	}
+}
+
+// TestGRPCTokenFile: GRPC_TOKEN_FILE sets the token (a Docker secret).
+func TestGRPCTokenFile(t *testing.T) {
+	secret := filepath.Join(t.TempDir(), "grpc_token")
+	os.WriteFile(secret, []byte("grpc-file-token\n"), 0o600)
+
+	clean(t, map[string]string{"APP_ENV": "prod", "GRPC_PORT": "9090", "GRPC_TOKEN_FILE": secret})
+	c, err := Load()
+	if err != nil || c.GRPC.Token != "grpc-file-token" {
+		t.Fatalf("token file: %v", err)
+	}
+
+	secrets := c.Secrets()
+	if len(secrets) != 1 || secrets[0] != "grpc-file-token" {
+		t.Fatalf("the token of the file is not a secret: %d", len(secrets))
+	}
+}
+
+// TestGRPCBadValues: the port, the token in every environment, the jobs.
+func TestGRPCBadValues(t *testing.T) {
+	cases := []struct {
+		env  map[string]string
+		want string
+	}{
+		{env: map[string]string{"APP_ENV": "dev", "GRPC_PORT": "70000", "GRPC_TOKEN": "x"}, want: "GRPC_PORT must be 1..65535"},
+		{env: map[string]string{"APP_ENV": "dev", "GRPC_PORT": "-1", "GRPC_TOKEN": "x"}, want: "GRPC_PORT must be 1..65535"},
+		{env: map[string]string{"APP_ENV": "dev", "GRPC_PORT": "8080", "GRPC_TOKEN": "x"}, want: "GRPC_PORT must differ"},
+		{env: map[string]string{"APP_ENV": "dev", "GRPC_PORT": "9090", "HEALTH_PORT": "9090", "GRPC_TOKEN": "x"}, want: "GRPC_PORT must differ"},
+		{env: map[string]string{"APP_ENV": "dev", "GRPC_PORT": "11000", "PORT": "11000", "PASS": "12345", "GRPC_TOKEN": "x"}, want: "GRPC_PORT must differ"},
+		{env: map[string]string{"APP_ENV": "dev", "GRPC_PORT": "9090"}, want: "GRPC_TOKEN is required"},
+		{env: map[string]string{"APP_ENV": "test", "GRPC_PORT": "9090"}, want: "GRPC_TOKEN is required"},
+		{env: map[string]string{"APP_ENV": "stage", "GRPC_PORT": "9090"}, want: "GRPC_TOKEN is required"},
+		{env: map[string]string{"APP_ENV": "prod", "GRPC_PORT": "9090"}, want: "GRPC_TOKEN is required"},
+		{env: map[string]string{"APP_ENV": "dev", "GRPC_JOBS": "0"}, want: "GRPC_JOBS must be at least 1"},
+	}
+
+	for _, tc := range cases {
+		clean(t, tc.env)
+		_, err := Load()
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%v: %v, want %q", tc.env, err, tc.want)
+		}
 	}
 }

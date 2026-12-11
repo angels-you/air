@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/angels-you/air/client"
+	natsclient "github.com/angels-you/air/client/nats"
 	"github.com/angels-you/air/internal/config"
 	"github.com/angels-you/air/internal/metrics"
 	airnats "github.com/angels-you/air/internal/nats"
@@ -43,7 +44,7 @@ func TestPartsThroughNATS(t *testing.T) {
 		close(stopped)
 	}()
 
-	c, err := client.New(ctx, client.Config{URL: cfg.URL, Durable: "backend"})
+	c, err := natsclient.New(ctx, natsclient.Config{URL: cfg.URL, Durable: "backend"})
 	if err != nil {
 		t.Fatal(err)
 	}

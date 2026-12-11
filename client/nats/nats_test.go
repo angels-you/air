@@ -1,4 +1,4 @@
-package client_test
+package airnats_test
 
 import (
 	"context"
@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/angels-you/air/client"
+	natsclient "github.com/angels-you/air/client/nats"
 	"github.com/angels-you/air/internal/config"
 	"github.com/angels-you/air/internal/metrics"
 	airnats "github.com/angels-you/air/internal/nats"
@@ -49,7 +50,7 @@ func (a *service) Process(ctx context.Context, d *airnats.Delivery) *models.Resu
 }
 
 // start runs the real consumer of AIR on a fresh server and a client on it.
-func start(t *testing.T, s *service, mutate func(*config.NATS)) *client.Client {
+func start(t *testing.T, s *service, mutate func(*config.NATS)) *natsclient.Client {
 	t.Helper()
 
 	cfg := config.Defaults().NATS
@@ -74,7 +75,7 @@ func start(t *testing.T, s *service, mutate func(*config.NATS)) *client.Client {
 	}()
 
 	// the subjects of the client are the defaults of the service
-	c, err := client.New(ctx, client.Config{URL: cfg.URL, Progress: cfg.Progress, Durable: "backend"})
+	c, err := natsclient.New(ctx, natsclient.Config{URL: cfg.URL, Progress: cfg.Progress, Durable: "backend"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +90,7 @@ func start(t *testing.T, s *service, mutate func(*config.NATS)) *client.Client {
 }
 
 // collect reads the end of n jobs in the background.
-func collect(t *testing.T, c *client.Client, n int) func() []models.ResultComplete {
+func collect(t *testing.T, c *natsclient.Client, n int) func() []models.ResultComplete {
 	t.Helper()
 
 	got := make(chan models.ResultComplete, n+4)
@@ -183,16 +184,16 @@ func TestSendDuplicate(t *testing.T) {
 	ctx := context.Background()
 
 	// the progress subject has no default
-	bare, err := client.New(ctx, client.Config{URL: c.URL()})
+	bare, err := natsclient.New(ctx, natsclient.Config{URL: c.URL()})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer bare.Close()
-	if _, err := bare.Progress(func(models.Progress) {}); !errors.Is(err, client.ErrNoProgress) {
+	if _, err := bare.Progress(func(models.Progress) {}); !errors.Is(err, natsclient.ErrNoProgress) {
 		t.Fatalf("progress without a subject: %v", err)
 	}
 
-	if err := c.Send(ctx, &models.Job{ID: 1}); !errors.Is(err, client.ErrNoURL) {
+	if err := c.Send(ctx, &models.Job{ID: 1}); !errors.Is(err, natsclient.ErrNoURL) {
 		t.Fatalf("no url: %v", err)
 	}
 
@@ -201,7 +202,7 @@ func TestSendDuplicate(t *testing.T) {
 	if err := c.Send(ctx, job); err != nil {
 		t.Fatal(err)
 	}
-	if err := c.Send(ctx, job); !errors.Is(err, client.ErrDuplicate) {
+	if err := c.Send(ctx, job); !errors.Is(err, natsclient.ErrDuplicate) {
 		t.Fatalf("duplicate: %v", err)
 	}
 }

@@ -5,13 +5,16 @@
 VERSION ?= $(shell git describe --tags --exact-match 2>/dev/null || git rev-parse --short HEAD 2>/dev/null || echo dev)
 DEV = APP_ENV=development CONFIG_DIR=config PROMPTS_DIR=prompts SCHEMAS_DIR=schemas TEMP_DIR=$(CURDIR)/tmp/reporter
 
-.PHONY: build test test-go vet run providers image image-models push push-models up down fmt
+.PHONY: build test test-go vet run providers image image-models push push-models up down fmt proto
 
 build:            ## the binary for this machine
 	go build -trimpath -o air ./cmd/reporter
 
 fmt:
 	gofmt -w cmd internal models client services
+
+proto:            ## the gRPC code in proto/ from proto/air.proto
+	protoc --proto_path=proto --go_out=proto --go_opt=paths=source_relative --go-grpc_out=proto --go-grpc_opt=paths=source_relative air.proto
 
 vet:
 	go vet ./...

@@ -1,8 +1,8 @@
-// Package client is the public Go client of AIR over NATS JetStream. It
+// Package airnats is the public Go client of AIR over NATS JetStream. It
 // has two independent sides, both in the models of
 // github.com/angels-you/air/models:
 //
-//	c, err := client.New(ctx, client.Config{URL: "nats://nats:4222", Durable: "backend"})
+//	c, err := airnats.New(ctx, airnats.Config{URL: "nats://nats:4222", Durable: "backend"})
 //	defer c.Close()
 //
 //	// 1. send a job with the track id and forget it: nothing waits
@@ -52,7 +52,7 @@
 //
 // Delivery is at-least-once: a handler can see a part twice and must be
 // idempotent by JobID and the part.
-package client
+package airnats
 
 import (
 	"context"
@@ -190,22 +190,6 @@ func (a *Client) URL() string { return a.nc.ConnectedUrl() }
 func (a *Client) Close() {
 	if a.own && a.nc != nil {
 		a.nc.Close()
-	}
-}
-
-// NewJob is a job for the track id (an integer or a string) and its audio
-// url, with a new job_id, the current time and the default options
-// (everything asked for). The id comes back in every part of the report
-// and in Progress.ID. Always start from it or from
-// models.DefaultOptions: the zero models.Options turns every block of the
-// report off.
-func NewJob(id any, url string) *models.Job {
-	return &models.Job{
-		JobID:   nuid.Next(),
-		ID:      id,
-		URL:     url,
-		Created: time.Now().Unix(),
-		Options: models.DefaultOptions(),
 	}
 }
 

@@ -50,6 +50,8 @@ services:
       - "8080:8080"
       # the check page, when PORT=11000 is set in cmd/.env (with PASS)
       - "11000:11000"
+      # gRPC: uncomment when GRPC_PORT=9090 is set in cmd/.env (with GRPC_TOKEN)
+      # - "9090:9090"
     depends_on:
       nats:
         condition: service_healthy

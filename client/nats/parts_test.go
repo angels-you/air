@@ -1,4 +1,4 @@
-package client_test
+package airnats_test
 
 import (
 	"context"
@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/angels-you/air/client"
+	"github.com/angels-you/air/client/nats"
 	"github.com/angels-you/air/internal/config"
 	"github.com/angels-you/air/models"
 )
@@ -134,7 +135,7 @@ func (a *inbox) names() map[string]int {
 }
 
 // subscribeAll opens every subscription of the client.
-func subscribeAll(t *testing.T, c *client.Client) *inbox {
+func subscribeAll(t *testing.T, c *airnats.Client) *inbox {
 	t.Helper()
 
 	in := &inbox{got: map[string][]any{}, seen: make(chan struct{}, 1)}
@@ -322,7 +323,7 @@ func TestSubscribeWithoutDurable(t *testing.T) {
 	wait := collect(t, c, 1)
 	wait()
 
-	live, err := client.New(context.Background(), client.Config{URL: c.URL()})
+	live, err := airnats.New(context.Background(), airnats.Config{URL: c.URL()})
 	if err != nil {
 		t.Fatal(err)
 	}
