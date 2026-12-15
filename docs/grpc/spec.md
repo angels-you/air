@@ -1,18 +1,18 @@
-status: 🟢 worked — gRPC tests cover recognition arrays and legacy reports. AIR passed go test -race and go vet.
+status: 🟢 worked — Local gRPC tests cover progress, cancellation, authorization and unary compatibility.
 updated: 2026-12-15
 
 # gRPC transport
 
-AIR accepts a job over gRPC and answers with the whole report in one
-response. It is a second way in, next to NATS JetStream. Off by default.
+AIR accepts one job per gRPC call. Both methods return a single complete
+report. AnalyzeWithProgress streams optional progress events first.
 
 # Decisions
 
 Taken by the project owner on 2026-12-11.
 
 - The service gets a gRPC server, the repository gets a Go client.
-- One call is one job. The answer is one message with the whole report
-  when the job has ended. No parts, no progress.
+- Analyze returns the whole report in one message when the job ends.
+- The streaming method was added on 2026-12-15. Neither method sends individual report parts.
 - The instance that got the call runs the job itself. Nothing is published
   to NATS and no report is stored.
 - A bearer token is required on every call.
@@ -24,6 +24,14 @@ proto/air.proto, package air.v1, Go package github.com/angels-you/air/proto.
 ```proto
 service Air {
   rpc Analyze(Job) returns (Report);
+  rpc AnalyzeWithProgress(Job) returns (stream Event);
+}
+
+message Event {
+  oneof value {
+    bytes progress = 1;
+    Report report = 2;
+  }
 }
 
 message Job    { bytes json = 1; }  // models.Job
@@ -57,6 +65,9 @@ A gRPC status is returned only when there is no report.
 
 # Behaviour
 
+- Each progress event carries the JSON of models.Progress with job_id, id, updated, stage, progress and provider counts.
+- The pipeline estimates progress from 0 to 100. A value of 100 includes failed jobs. Only the final report determines the outcome.
+- PROGRESS_ENABLED=false suppresses progress on both transports. The stream still returns the final report.
 - The job is validated and run by jobs.Pipeline.Process, the same path as
   a NATS delivery: schema, rules, download, plan, budget, providers,
   summary, cost, temp folder cleanup.
@@ -117,6 +128,9 @@ res, err := c.Analyze(ctx, job)
   behind a TLS proxy.
 - Analyze(ctx, job) returns *models.Result. Set a deadline on ctx not
   shorter than REPORT_TIMEOUT of the service plus the wait for a slot.
+- AnalyzeWithProgress(ctx, job, callback) invokes callback with each models.Progress before returning the final *models.Result. Keep the callback short.
+- A nil callback uses Analyze. The client also uses Analyze if the server returns Unimplemented before sending any events.
+- The client never resubmits a job after receiving an event or losing a connection.
 - A report can be large (embeddings): the client accepts messages up to
   64 MiB by default.
 

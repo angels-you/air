@@ -16,6 +16,15 @@ option go_package = "github.com/angels-you/air/proto;proto";
 // The token is the metadata "authorization: Bearer <GRPC_TOKEN>".
 service Air {
   rpc Analyze(Job) returns (Report);
+  // The same job, with progress events before the final report.
+  rpc AnalyzeWithProgress(Job) returns (stream Event);
+}
+
+message Event {
+  oneof value {
+    bytes progress = 1; // JSON of models.Progress
+    Report report = 2;
+  }
 }
 
 // Job is the json of models.Job

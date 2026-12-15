@@ -19,7 +19,8 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	Air_Analyze_FullMethodName = "/air.v1.Air/Analyze"
+	Air_Analyze_FullMethodName             = "/air.v1.Air/Analyze"
+	Air_AnalyzeWithProgress_FullMethodName = "/air.v1.Air/AnalyzeWithProgress"
 )
 
 // AirClient is the client API for Air service.
@@ -38,6 +39,8 @@ const (
 // The token is the metadata "authorization: Bearer <GRPC_TOKEN>".
 type AirClient interface {
 	Analyze(ctx context.Context, in *Job, opts ...grpc.CallOption) (*Report, error)
+	// The same job, with progress events before the final report.
+	AnalyzeWithProgress(ctx context.Context, in *Job, opts ...grpc.CallOption) (grpc.ServerStreamingClient[Event], error)
 }
 
 type airClient struct {
@@ -58,6 +61,25 @@ func (c *airClient) Analyze(ctx context.Context, in *Job, opts ...grpc.CallOptio
 	return out, nil
 }
 
+func (c *airClient) AnalyzeWithProgress(ctx context.Context, in *Job, opts ...grpc.CallOption) (grpc.ServerStreamingClient[Event], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &Air_ServiceDesc.Streams[0], Air_AnalyzeWithProgress_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[Job, Event]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type Air_AnalyzeWithProgressClient = grpc.ServerStreamingClient[Event]
+
 // AirServer is the server API for Air service.
 // All implementations must embed UnimplementedAirServer
 // for forward compatibility.
@@ -74,6 +96,8 @@ func (c *airClient) Analyze(ctx context.Context, in *Job, opts ...grpc.CallOptio
 // The token is the metadata "authorization: Bearer <GRPC_TOKEN>".
 type AirServer interface {
 	Analyze(context.Context, *Job) (*Report, error)
+	// The same job, with progress events before the final report.
+	AnalyzeWithProgress(*Job, grpc.ServerStreamingServer[Event]) error
 	mustEmbedUnimplementedAirServer()
 }
 
@@ -86,6 +110,9 @@ type UnimplementedAirServer struct{}
 
 func (UnimplementedAirServer) Analyze(context.Context, *Job) (*Report, error) {
 	return nil, status.Error(codes.Unimplemented, "method Analyze not implemented")
+}
+func (UnimplementedAirServer) AnalyzeWithProgress(*Job, grpc.ServerStreamingServer[Event]) error {
+	return status.Error(codes.Unimplemented, "method AnalyzeWithProgress not implemented")
 }
 func (UnimplementedAirServer) mustEmbedUnimplementedAirServer() {}
 func (UnimplementedAirServer) testEmbeddedByValue()             {}
@@ -126,6 +153,17 @@ func _Air_Analyze_Handler(srv interface{}, ctx context.Context, dec func(interfa
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Air_AnalyzeWithProgress_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(Job)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(AirServer).AnalyzeWithProgress(m, &grpc.GenericServerStream[Job, Event]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type Air_AnalyzeWithProgressServer = grpc.ServerStreamingServer[Event]
+
 // Air_ServiceDesc is the grpc.ServiceDesc for Air service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -138,6 +176,12 @@ var Air_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _Air_Analyze_Handler,
 		},
 	},
-	Streams:  []grpc.StreamDesc{},
+	Streams: []grpc.StreamDesc{
+		{
+			StreamName:    "AnalyzeWithProgress",
+			Handler:       _Air_AnalyzeWithProgress_Handler,
+			ServerStreams: true,
+		},
+	},
 	Metadata: "air.proto",
 }

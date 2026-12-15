@@ -21,6 +21,88 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type Event struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Value:
+	//
+	//	*Event_Progress
+	//	*Event_Report
+	Value         isEvent_Value `protobuf_oneof:"value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Event) Reset() {
+	*x = Event{}
+	mi := &file_air_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Event) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Event) ProtoMessage() {}
+
+func (x *Event) ProtoReflect() protoreflect.Message {
+	mi := &file_air_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Event.ProtoReflect.Descriptor instead.
+func (*Event) Descriptor() ([]byte, []int) {
+	return file_air_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *Event) GetValue() isEvent_Value {
+	if x != nil {
+		return x.Value
+	}
+	return nil
+}
+
+func (x *Event) GetProgress() []byte {
+	if x != nil {
+		if x, ok := x.Value.(*Event_Progress); ok {
+			return x.Progress
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetReport() *Report {
+	if x != nil {
+		if x, ok := x.Value.(*Event_Report); ok {
+			return x.Report
+		}
+	}
+	return nil
+}
+
+type isEvent_Value interface {
+	isEvent_Value()
+}
+
+type Event_Progress struct {
+	Progress []byte `protobuf:"bytes,1,opt,name=progress,proto3,oneof"` // JSON of models.Progress
+}
+
+type Event_Report struct {
+	Report *Report `protobuf:"bytes,2,opt,name=report,proto3,oneof"`
+}
+
+func (*Event_Progress) isEvent_Value() {}
+
+func (*Event_Report) isEvent_Value() {}
+
 // Job is the json of models.Job
 type Job struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -31,7 +113,7 @@ type Job struct {
 
 func (x *Job) Reset() {
 	*x = Job{}
-	mi := &file_air_proto_msgTypes[0]
+	mi := &file_air_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -43,7 +125,7 @@ func (x *Job) String() string {
 func (*Job) ProtoMessage() {}
 
 func (x *Job) ProtoReflect() protoreflect.Message {
-	mi := &file_air_proto_msgTypes[0]
+	mi := &file_air_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -56,7 +138,7 @@ func (x *Job) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Job.ProtoReflect.Descriptor instead.
 func (*Job) Descriptor() ([]byte, []int) {
-	return file_air_proto_rawDescGZIP(), []int{0}
+	return file_air_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *Job) GetJson() []byte {
@@ -76,7 +158,7 @@ type Report struct {
 
 func (x *Report) Reset() {
 	*x = Report{}
-	mi := &file_air_proto_msgTypes[1]
+	mi := &file_air_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -88,7 +170,7 @@ func (x *Report) String() string {
 func (*Report) ProtoMessage() {}
 
 func (x *Report) ProtoReflect() protoreflect.Message {
-	mi := &file_air_proto_msgTypes[1]
+	mi := &file_air_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -101,7 +183,7 @@ func (x *Report) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Report.ProtoReflect.Descriptor instead.
 func (*Report) Descriptor() ([]byte, []int) {
-	return file_air_proto_rawDescGZIP(), []int{1}
+	return file_air_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *Report) GetJson() []byte {
@@ -115,13 +197,18 @@ var File_air_proto protoreflect.FileDescriptor
 
 const file_air_proto_rawDesc = "" +
 	"\n" +
-	"\tair.proto\x12\x06air.v1\"\x19\n" +
+	"\tair.proto\x12\x06air.v1\"X\n" +
+	"\x05Event\x12\x1c\n" +
+	"\bprogress\x18\x01 \x01(\fH\x00R\bprogress\x12(\n" +
+	"\x06report\x18\x02 \x01(\v2\x0e.air.v1.ReportH\x00R\x06reportB\a\n" +
+	"\x05value\"\x19\n" +
 	"\x03Job\x12\x12\n" +
 	"\x04json\x18\x01 \x01(\fR\x04json\"\x1c\n" +
 	"\x06Report\x12\x12\n" +
-	"\x04json\x18\x01 \x01(\fR\x04json2-\n" +
+	"\x04json\x18\x01 \x01(\fR\x04json2b\n" +
 	"\x03Air\x12&\n" +
-	"\aAnalyze\x12\v.air.v1.Job\x1a\x0e.air.v1.ReportB'Z%github.com/angels-you/air/proto;protob\x06proto3"
+	"\aAnalyze\x12\v.air.v1.Job\x1a\x0e.air.v1.Report\x123\n" +
+	"\x13AnalyzeWithProgress\x12\v.air.v1.Job\x1a\r.air.v1.Event0\x01B'Z%github.com/angels-you/air/proto;protob\x06proto3"
 
 var (
 	file_air_proto_rawDescOnce sync.Once
@@ -135,19 +222,23 @@ func file_air_proto_rawDescGZIP() []byte {
 	return file_air_proto_rawDescData
 }
 
-var file_air_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_air_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
 var file_air_proto_goTypes = []any{
-	(*Job)(nil),    // 0: air.v1.Job
-	(*Report)(nil), // 1: air.v1.Report
+	(*Event)(nil),  // 0: air.v1.Event
+	(*Job)(nil),    // 1: air.v1.Job
+	(*Report)(nil), // 2: air.v1.Report
 }
 var file_air_proto_depIdxs = []int32{
-	0, // 0: air.v1.Air.Analyze:input_type -> air.v1.Job
-	1, // 1: air.v1.Air.Analyze:output_type -> air.v1.Report
-	1, // [1:2] is the sub-list for method output_type
-	0, // [0:1] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	2, // 0: air.v1.Event.report:type_name -> air.v1.Report
+	1, // 1: air.v1.Air.Analyze:input_type -> air.v1.Job
+	1, // 2: air.v1.Air.AnalyzeWithProgress:input_type -> air.v1.Job
+	2, // 3: air.v1.Air.Analyze:output_type -> air.v1.Report
+	0, // 4: air.v1.Air.AnalyzeWithProgress:output_type -> air.v1.Event
+	3, // [3:5] is the sub-list for method output_type
+	1, // [1:3] is the sub-list for method input_type
+	1, // [1:1] is the sub-list for extension type_name
+	1, // [1:1] is the sub-list for extension extendee
+	0, // [0:1] is the sub-list for field type_name
 }
 
 func init() { file_air_proto_init() }
@@ -155,13 +246,17 @@ func file_air_proto_init() {
 	if File_air_proto != nil {
 		return
 	}
+	file_air_proto_msgTypes[0].OneofWrappers = []any{
+		(*Event_Progress)(nil),
+		(*Event_Report)(nil),
+	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_air_proto_rawDesc), len(file_air_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   2,
+			NumMessages:   3,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

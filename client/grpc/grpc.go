@@ -23,14 +23,17 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 	"time"
 
 	"github.com/nats-io/nuid"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 
 	"github.com/angels-you/air/models"
 	"github.com/angels-you/air/proto"
@@ -81,6 +84,12 @@ func (a *Client) Close() error {
 // are filled in the job. Recognition lists every candidate by provider
 // and method. A failed report still returns a result.
 func (a *Client) Analyze(ctx context.Context, job *models.Job) (*models.Result, error) {
+	return a.AnalyzeWithProgress(ctx, job, nil)
+}
+
+// AnalyzeWithProgress delivers events to progress in order, then returns the
+// whole report. A nil callback uses the original unary method.
+func (a *Client) AnalyzeWithProgress(ctx context.Context, job *models.Job, progress func(models.Progress)) (*models.Result, error) {
 	if job == nil || strings.TrimSpace(job.URL) == "" {
 		return nil, ErrNoURL
 	}
@@ -101,7 +110,13 @@ func (a *Client) Analyze(ctx context.Context, job *models.Job) (*models.Result, 
 		ctx = metadata.AppendToOutgoingContext(ctx, "authorization", "Bearer "+a.token)
 	}
 
-	out, err := a.api.Analyze(ctx, &proto.Job{Json: data})
+	in := &proto.Job{Json: data}
+	var out *proto.Report
+	if progress == nil {
+		out, err = a.api.Analyze(ctx, in)
+	} else {
+		out, err = a.stream(ctx, in, progress)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -113,4 +128,42 @@ func (a *Client) Analyze(ctx context.Context, job *models.Job) (*models.Result, 
 	}
 
 	return &res, nil
+}
+
+// stream accepts exactly one final report. Only a missing RPC on a legacy
+// server permits unary dispatch, before the first event. Never replay a job
+// after a broken connection or a lost report.
+func (a *Client) stream(ctx context.Context, in *proto.Job, progress func(models.Progress)) (*proto.Report, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	stream, err := a.api.AnalyzeWithProgress(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+
+	var report *proto.Report
+	for first := true; ; first = false {
+		event, err := stream.Recv()
+		switch {
+		case first && status.Code(err) == codes.Unimplemented:
+			return a.api.Analyze(ctx, in)
+		case err == io.EOF && report != nil:
+			return report, nil
+		case err == io.EOF:
+			return nil, errors.New("air grpc: stream ended without a report")
+		case err != nil:
+			return nil, err
+		case report != nil:
+			return nil, errors.New("air grpc: unexpected event after report")
+		case event.GetReport() != nil:
+			report = event.GetReport()
+		default:
+			// A damaged optional update must not discard the paid report.
+			var p models.Progress
+			if json.Unmarshal(event.GetProgress(), &p) == nil && p.JobID != "" {
+				progress(p)
+			}
+		}
+	}
 }

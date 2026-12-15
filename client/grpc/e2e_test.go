@@ -47,6 +47,11 @@ func (a *pipe) Process(ctx context.Context, d *airnats.Delivery) *models.Result 
 	block := a.block
 	a.mu.Unlock()
 
+	if d.Progress != nil {
+		d.Progress(models.Progress{Stage: "analyzing", Progress: 36})
+		d.Progress(models.Progress{Stage: "aggregating", Progress: 85})
+	}
+
 	if block {
 		a.entered <- struct{}{}
 		<-ctx.Done()
@@ -54,6 +59,71 @@ func (a *pipe) Process(ctx context.Context, d *airnats.Delivery) *models.Result 
 	}
 
 	return res
+}
+
+// updates collects progress events and can end the call on the first one.
+type updates struct {
+	got    []models.Progress
+	cancel context.CancelFunc
+}
+
+// receive records one event from the client.
+func (a *updates) receive(p models.Progress) {
+	a.got = append(a.got, p)
+	if a.cancel != nil {
+		a.cancel()
+	}
+}
+
+// TestE2EProgress verifies exact track IDs, ordered events and one final report.
+func TestE2EProgress(t *testing.T) {
+	a := newE2E(t, e2eToken)
+	j := a.job()
+	j.ID, j.JobID = int64(1900123456789012345), "report-1900123456789012345-v2"
+	a.pipe.res = &models.Result{Status: models.StatusPartial, ID: j.ID, JobID: j.JobID}
+	ctx, cancel := context.WithTimeout(t.Context(), wait)
+	defer cancel()
+	var events updates
+	res, err := a.client.AnalyzeWithProgress(ctx, j, events.receive)
+	if err != nil || res.Status != models.StatusPartial || res.JobID != j.JobID || res.ID != j.ID || a.pipe.seen() != 1 {
+		t.Fatalf("report = %+v, err = %v", res, err)
+	}
+	if len(events.got) != 2 || events.got[0].Progress != 36 || events.got[1].Progress != 85 {
+		t.Fatalf("events = %+v", events.got)
+	}
+	for _, p := range events.got {
+		if p.ID != j.ID || p.JobID != j.JobID || p.Updated == 0 {
+			t.Fatalf("identity = %+v", p)
+		}
+	}
+}
+
+// TestE2EProgressCancel proves that events arrive before completion and cancellation never resubmits.
+func TestE2EProgressCancel(t *testing.T) {
+	a := newE2E(t, e2eToken)
+	a.pipe.block = true
+	ctx, cancel := context.WithTimeout(t.Context(), wait)
+	defer cancel()
+	events := updates{cancel: cancel}
+	_, err := a.client.AnalyzeWithProgress(ctx, a.job(), events.receive)
+	if status.Code(err) != codes.Canceled || len(events.got) == 0 || a.pipe.seen() != 1 {
+		t.Fatalf("events = %+v, calls = %d, err = %v", events.got, a.pipe.seen(), err)
+	}
+	select {
+	case <-a.pipe.ctxEnded:
+	case <-time.After(wait):
+		t.Fatal("pipeline did not stop")
+	}
+}
+
+// TestE2EProgressAuth rejects an invalid bearer token before processing.
+func TestE2EProgressAuth(t *testing.T) {
+	a := newE2E(t, "wrong")
+	var events updates
+	_, err := a.client.AnalyzeWithProgress(t.Context(), a.job(), events.receive)
+	if status.Code(err) != codes.Unauthenticated || a.pipe.seen() != 0 || len(events.got) != 0 {
+		t.Fatalf("calls = %d, err = %v", a.pipe.seen(), err)
+	}
 }
 
 // seen is the number of deliveries the pipeline got.

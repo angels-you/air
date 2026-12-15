@@ -112,6 +112,17 @@ func (a *rig) job() *models.Job {
 	return &models.Job{ID: int64(1), URL: "https://storage.example.com/a.flac"}
 }
 
+// TestProgressLegacy calls the unary handler once when streaming is unimplemented.
+func TestProgressLegacy(t *testing.T) {
+	a := newRig(t, "secret")
+	a.reply("complete", 1)
+	var events updates
+	res, err := a.client.AnalyzeWithProgress(t.Context(), a.job(), events.receive)
+	if err != nil || res.Status != models.StatusComplete || a.fake.seen() != 1 || len(events.got) != 0 {
+		t.Fatalf("result = %+v, err = %v, calls = %d", res, err, a.fake.seen())
+	}
+}
+
 // TestTokenSent checks the bearer token reaches the server.
 func TestTokenSent(t *testing.T) {
 	a := newRig(t, "secret")

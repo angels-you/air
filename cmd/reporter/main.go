@@ -500,11 +500,12 @@ func (a *app) rpc(ctx context.Context) {
 	cfg := a.cfg
 
 	srv := &airgrpc.Server{
-		Pipeline:   a.pipeline,
-		Token:      cfg.GRPC.Token,
-		Jobs:       cfg.GRPC.Jobs,
-		JobTimeout: cfg.Timeout,
-		Log:        a.log,
+		DisableProgress: !cfg.ProgressEnabled,
+		Pipeline:        a.pipeline,
+		Token:           cfg.GRPC.Token,
+		Jobs:            cfg.GRPC.Jobs,
+		JobTimeout:      cfg.Timeout,
+		Log:             a.log,
 	}
 
 	lis, err := net.Listen("tcp", ":"+strconv.Itoa(cfg.GRPC.Port))

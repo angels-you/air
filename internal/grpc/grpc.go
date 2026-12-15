@@ -1,7 +1,8 @@
 // Package grpc is the gRPC transport of AIR (docs/grpc/spec.md): the Air
 // service of proto/air.proto. One call is one job: the json of a
 // models.Job in, the json of its models.Result out when the job has
-// ended. The job runs on this instance through the same pipeline as a
+// ended. AnalyzeWithProgress also sends events before that report.
+// The job runs on this instance through the same pipeline as a
 // NATS delivery; nothing is published to NATS and nothing is stored.
 //
 // A job that ran is answered with its report, a failed one too. A gRPC
@@ -46,11 +47,12 @@ type Pipeline interface {
 type Server struct {
 	proto.UnimplementedAirServer
 
-	Pipeline   Pipeline
-	Token      string        // GRPC_TOKEN; empty: no call is let through
-	Jobs       int           // jobs at once; more wait for a slot
-	JobTimeout time.Duration // a whole job (REPORT_TIMEOUT)
-	Log        *slog.Logger
+	Pipeline        Pipeline
+	Token           string        // GRPC_TOKEN; empty: no call is let through
+	Jobs            int           // jobs at once; more wait for a slot
+	JobTimeout      time.Duration // a whole job (REPORT_TIMEOUT)
+	Log             *slog.Logger
+	DisableProgress bool // PROGRESS_ENABLED=false still sends the report
 
 	slots    chan struct{}  // a running job holds one
 	stopping chan struct{}  // closed when the server stops: no job starts
@@ -73,7 +75,7 @@ var errStopping = status.Error(codes.Unavailable, "the server is stopping")
 func (a *Server) Serve(ctx context.Context, lis net.Listener, shutdown time.Duration) error {
 	a.init()
 
-	g := grpc.NewServer(grpc.UnaryInterceptor(a.auth), grpc.MaxRecvMsgSize(maxJob))
+	g := grpc.NewServer(grpc.MaxRecvMsgSize(maxJob))
 	proto.RegisterAirServer(g, a)
 
 	errc := make(chan error, 1)
@@ -109,7 +111,25 @@ func (a *Server) Serve(ctx context.Context, lis net.Listener, shutdown time.Dura
 // Analyze runs one job and answers its report whatever its status; a
 // status only when there is no report (see the package comment).
 func (a *Server) Analyze(ctx context.Context, in *proto.Job) (*proto.Report, error) {
+	return a.analyze(ctx, in, nil)
+}
+
+// AnalyzeWithProgress runs the same job once and ends the stream with its report.
+func (a *Server) AnalyzeWithProgress(in *proto.Job, stream proto.Air_AnalyzeWithProgressServer) error {
+	report, err := a.analyze(stream.Context(), in, stream)
+	if err != nil {
+		return err
+	}
+	return stream.Send(&proto.Event{Value: &proto.Event_Report{Report: report}})
+}
+
+// analyze authenticates both methods before decoding a job or taking a slot.
+func (a *Server) analyze(ctx context.Context, in *proto.Job, stream proto.Air_AnalyzeWithProgressServer) (*proto.Report, error) {
 	a.init()
+
+	if err := a.auth(ctx); err != nil {
+		return nil, err
+	}
 
 	if !a.enter() {
 		return nil, errStopping
@@ -131,7 +151,7 @@ func (a *Server) Analyze(ctx context.Context, in *proto.Job) (*proto.Report, err
 	}
 	defer a.release()
 
-	res := a.process(ctx, &j, in.GetJson())
+	res := a.process(ctx, &j, in.GetJson(), stream)
 
 	// the caller left or its deadline passed: nobody reads the report
 	if cerr := ctx.Err(); cerr != nil {
@@ -227,9 +247,8 @@ func (a *Server) release() {
 	<-a.slots
 }
 
-// process runs the job under JobTimeout as the one and last delivery: no
-// progress events, no parts, the whole report at the end.
-func (a *Server) process(ctx context.Context, j *models.Job, raw []byte) *models.Result {
+// process runs one delivery under JobTimeout, without NATS or report parts.
+func (a *Server) process(ctx context.Context, j *models.Job, raw []byte, stream proto.Air_AnalyzeWithProgressServer) *models.Result {
 	ctx, cancel := context.WithTimeout(ctx, a.JobTimeout)
 	defer cancel()
 
@@ -239,25 +258,48 @@ func (a *Server) process(ctx context.Context, j *models.Job, raw []byte) *models
 		Attempt: 1,
 		Last:    true,
 	}
+	if stream != nil && !a.DisableProgress {
+		writer := &progressWriter{job: j, stream: stream, cancel: cancel}
+		d.Progress = writer.send
+	}
 
 	return a.Pipeline.Process(ctx, d)
 }
 
+// progressWriter receives serialized callbacks from jobs.progress until Process returns.
+type progressWriter struct {
+	job    *models.Job
+	stream proto.Air_AnalyzeWithProgressServer
+	cancel context.CancelFunc
+}
+
+// send attaches the same identity and timestamp as a Core NATS event.
+func (a *progressWriter) send(p models.Progress) {
+	p.JobID, p.ID, p.Updated = a.job.JobID, a.job.ID, time.Now().Unix()
+	data, err := json.Marshal(p)
+	if err != nil {
+		return
+	}
+	if err = a.stream.Send(&proto.Event{Value: &proto.Event_Progress{Progress: data}}); err != nil {
+		a.cancel()
+	}
+}
+
 // auth lets a call through with the bearer token, compared in constant
 // time; an empty Token lets nothing through.
-func (a *Server) auth(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
+func (a *Server) auth(ctx context.Context) error {
 	if a.Token != "" {
 		md, _ := metadata.FromIncomingContext(ctx)
 		for _, v := range md.Get("authorization") {
 			token, ok := strings.CutPrefix(v, "Bearer ")
 			if ok && subtle.ConstantTimeCompare([]byte(strings.TrimSpace(token)), []byte(a.Token)) == 1 {
-				return handler(ctx, req)
+				return nil
 			}
 		}
 	}
 
 	a.Log.Warn("grpc: unauthenticated call", "peer", a.remote(ctx))
-	return nil, status.Error(codes.Unauthenticated, "a valid bearer token is required")
+	return status.Error(codes.Unauthenticated, "a valid bearer token is required")
 }
 
 // remote is the address of the caller, empty when unknown.

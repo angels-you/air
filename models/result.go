@@ -167,7 +167,7 @@ type ObjectRef struct {
 	SHA256 string `json:"sha256"` // of the stored JSON
 }
 
-// Progress is one optional progress event (NATS_PROGRESS).
+// Progress is one optional event on NATS_PROGRESS or AnalyzeWithProgress.
 type Progress struct {
 	JobID             string `json:"job_id"`
 	ID                any    `json:"id"` // the track id of the job
