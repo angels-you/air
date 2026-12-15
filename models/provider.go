@@ -199,7 +199,7 @@ type Outputs struct {
 	SimilarTracks  []SimilarTrack    `json:"similar_tracks,omitempty"`
 	Embeddings     []Embedding       `json:"embeddings,omitempty"`
 	Fingerprints   []Fingerprint     `json:"fingerprints,omitempty"`
-	Recognition    *Recognition      `json:"recognition,omitempty"`
+	Recognition    Recognitions      `json:"recognition,omitempty"`
 	Metadata       map[string]any    `json:"metadata,omitempty"`
 	Description    string            `json:"description,omitempty"` // free text of an audio model
 	Summary        *Summary          `json:"summary,omitempty"`     // openai_summary only

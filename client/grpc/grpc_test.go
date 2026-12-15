@@ -335,3 +335,18 @@ func TestUnreadableReport(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+// TestRecognition checks both report formats during a rolling upgrade.
+func TestRecognition(t *testing.T) {
+	for _, raw := range []string{
+		`[{"matched":true,"provider":"acrcloud"},{"matched":true,"provider":"openai_lyrics","method":"lyrics_inference"}]`,
+		`{"matched":true,"provider":"acrcloud","matches":[{"matched":true,"provider":"acrcloud"},{"matched":false},{"matched":true,"provider":"audd"}]}`,
+	} {
+		a := newRig(t, "")
+		a.fake.report = []byte(`{"status":"complete","id":9007199254740993,"recognition":` + raw + `}`)
+		r, err := a.client.Analyze(context.Background(), a.job())
+		if err != nil || r.ID != int64(9007199254740993) || len(r.Recognition) != 2 || r.Recognition[0].Provider != "acrcloud" {
+			t.Fatalf("report: %+v, err: %v", r, err)
+		}
+	}
+}

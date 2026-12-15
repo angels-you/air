@@ -311,7 +311,7 @@ func TestMusicReport(t *testing.T) {
 	if len(res.Summary.Moods) != 1 {
 		t.Fatalf("moods not cleaned: %v", res.Summary.Moods)
 	}
-	if res.Report == nil || res.Report.PromptVersion != "1.3.0" || res.Report.ResponseID != "resp_test" || len(res.Report.PromptSHA256) != 64 {
+	if res.Report == nil || res.Report.PromptVersion != "1.4.0" || res.Report.ResponseID != "resp_test" || len(res.Report.PromptSHA256) != 64 {
 		t.Fatalf("report info: %+v", res.Report)
 	}
 
@@ -579,7 +579,10 @@ func TestLeanReport(t *testing.T) {
 	if err := json.Unmarshal(data, &m); err != nil {
 		t.Fatal(err)
 	}
-	if m.Schema != 2 {
+	if string(top["recognition"]) != "[]" {
+		t.Errorf("empty recognition: %s", top["recognition"])
+	}
+	if m.Schema != models.SchemaVersion {
 		t.Errorf("schema_version %d", m.Schema)
 	}
 	for _, k := range []string{"title", "similar_artists", "similar_tracks", "lyrics"} {

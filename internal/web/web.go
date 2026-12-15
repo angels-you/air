@@ -426,6 +426,7 @@ func (a *Server) cancelled(c *check) *models.Result {
 		SchemaVersion: models.SchemaVersion,
 		JobID:         "web-" + c.id,
 		Status:        models.StatusCancelled,
+		Recognition:   []*models.Recognition{},
 		Profile:       c.profile,
 		Created:       c.created.Unix(),
 		Started:       now,

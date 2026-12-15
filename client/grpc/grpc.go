@@ -78,7 +78,8 @@ func (a *Client) Close() error {
 }
 
 // Analyze runs a job and returns its report. An empty job_id and created
-// are filled in the job. A failed report is a result, not an error.
+// are filled in the job. Recognition lists every candidate by provider
+// and method. A failed report still returns a result.
 func (a *Client) Analyze(ctx context.Context, job *models.Job) (*models.Result, error) {
 	if job == nil || strings.TrimSpace(job.URL) == "" {
 		return nil, ErrNoURL

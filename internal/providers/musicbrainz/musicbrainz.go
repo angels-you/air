@@ -186,8 +186,14 @@ func (a *MusicBrainz) Analyze(ctx context.Context, req *providers.Request) (*mod
 // recognized is the ISRC a recognition provider found.
 func recognized(req *providers.Request) string {
 	for _, name := range []string{"acrcloud", "audd"} {
-		if r := req.Results.Useful(name); r != nil && r.Out != nil && r.Out.Recognition != nil && r.Out.Recognition.Matched {
-			return strings.ToUpper(r.Out.Recognition.ISRC)
+		r := req.Results.Useful(name)
+		if r == nil || r.Out == nil {
+			continue
+		}
+		for _, rec := range r.Out.Recognition {
+			if rec != nil && rec.Matched && rec.ISRC != "" {
+				return strings.ToUpper(rec.ISRC)
+			}
 		}
 	}
 

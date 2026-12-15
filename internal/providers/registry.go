@@ -261,6 +261,19 @@ func (a *Registry) Plan(job *models.Job, defaultProfile string) (*Plan, error) {
 		})
 	}
 
+	for _, p := range plan.Run {
+		c := p.Info.AfterCapability
+		if c == "" {
+			continue
+		}
+		p.Info.After = slices.Clone(p.Info.After)
+		for _, source := range plan.Run {
+			if source != p && source.Info.Stage == p.Info.Stage && slices.Contains(source.Provider.Capabilities(), c) {
+				p.Info.After = appendOnce(p.Info.After, source.Provider.Name())
+			}
+		}
+	}
+
 	// asked for, not admitted: a refused summary makes a partial music
 	// report, never a complete technical analysis
 	plan.Summary = slices.Contains(names, OpenAISummary)
@@ -282,6 +295,10 @@ func (a *Registry) admit(p Provider, job *models.Job) *models.ProviderResult {
 			}
 			return Skip(p, models.StatusUnavailable, code, e.Message)
 		}
+	}
+
+	if c := Describe(p).AfterCapability; c != "" && !job.Options.Wants(c) {
+		return Skip(p, models.StatusSkipped, models.CodeNotRequested, "input capability disabled by the options")
 	}
 
 	// the options: a provider none of whose capabilities is wanted

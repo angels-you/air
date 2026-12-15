@@ -88,7 +88,7 @@ func (a *Qwen) Enabled() bool { return a.cfg.Enabled }
 
 // Capabilities of the provider.
 func (a *Qwen) Capabilities() []models.Capability {
-	return []models.Capability{models.CapabilityGenre, models.CapabilityMood, models.CapabilityInstruments, models.CapabilityVocals, models.CapabilityDescription}
+	return []models.Capability{models.CapabilityGenre, models.CapabilityMood, models.CapabilityInstruments, models.CapabilityVocals, models.CapabilityDescription, models.CapabilityLyrics}
 }
 
 // Info: hybrid; the cloud request shape is from search summaries of the

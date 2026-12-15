@@ -6,7 +6,7 @@ import (
 )
 
 // SchemaVersion of the report.
-const SchemaVersion = 2
+const SchemaVersion = 3
 
 // Result is the report of one job, made of independent blocks. It is not
 // published as a whole: the job is answered by its parts (Messages,
@@ -32,7 +32,7 @@ type Result struct {
 	Technical      *Technical      `json:"technical"`
 	SimilarArtists []SimilarArtist `json:"similar_artists"`
 	SimilarTracks  []SimilarTrack  `json:"similar_tracks"`
-	Recognition    *Recognition    `json:"recognition"`
+	Recognition    []*Recognition  `json:"recognition"`
 	Metadata       map[string]any  `json:"metadata"` // catalog data: musicbrainz, ...
 	Embeddings     []Embedding     `json:"embeddings"`
 	Fingerprints   []Fingerprint   `json:"fingerprints"`
@@ -69,13 +69,17 @@ type Result struct {
 func (a *Result) UnmarshalJSON(data []byte) error {
 	type plain Result
 
-	var v plain
+	var v struct {
+		plain
+		Recognition Recognitions `json:"recognition"`
+	}
 	err := json.Unmarshal(data, &v)
 	if err != nil {
 		return err
 	}
 
-	*a = Result(v)
+	*a = Result(v.plain)
+	a.Recognition = list(v.Recognition)
 	a.ID = IDOf(data)
 
 	return nil

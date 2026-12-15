@@ -1,5 +1,5 @@
-status: 🟢 worked — server, client and config implemented; go vet and go test -race pass for the whole repository, and a real run (the air binary, ffmpeg only, synthetic audio, the airgrpc client) returned reports, refused a wrong token, cancelled on disconnect and left no temp files
-updated: 2026-12-11
+status: 🟢 worked — gRPC tests cover recognition arrays and legacy reports. AIR passed go test -race and go vet.
+updated: 2026-12-15
 
 # gRPC transport
 
@@ -35,6 +35,11 @@ models.Result out. The token is the metadata
 "authorization: Bearer <GRPC_TOKEN>".
 
 # Answer
+
+Schema 3 returns recognition as an array of candidates. Each candidate
+identifies its provider and method. The Go client also reads schema 2
+objects, including nested matches. Empty results decode to an empty list.
+The protobuf envelope is unchanged.
 
 A job that ran is always answered with its report, a failed one too: its
 status is failed and its errors say why. This is the rule of the pipeline

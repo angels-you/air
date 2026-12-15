@@ -1,0 +1,20 @@
+{
+  "version": "1.0.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["recognition"],
+  "properties": {
+    "recognition": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["artist", "title"],
+        "properties": {
+          "artist": {"type": "string"},
+          "title": {"type": "string"}
+        }
+      }
+    }
+  }
+}

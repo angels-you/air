@@ -193,6 +193,18 @@ func TestLyricsChoice(t *testing.T) {
 		t.Errorf("tie = %+v", rep.Lyrics)
 	}
 
+	// A clip with zero confidence must not replace a full, unscored transcript.
+	delete(results, "whisper")
+	results["openai_transcribe"].Out.Lyrics.Confidence = nil
+	results["gemini"].Out.Lyrics = &models.Lyrics{Text: "clip", Source: "clip", Confidence: f(0)}
+	if got := LyricsText(results); got != "la la la" {
+		t.Errorf("recognition input = %q", got)
+	}
+	delete(results, "openai_transcribe")
+	if got := LyricsText(results); got != "clip" {
+		t.Errorf("fallback = %q", got)
+	}
+
 	o := all()
 	o.WantLyrics = false
 	if Build(&models.Job{}, results, nil, o).Lyrics != nil {
@@ -279,8 +291,8 @@ func TestStructureRecognitionMetadata(t *testing.T) {
 		"ffmpeg":      ok("ffmpeg", nil, &models.Outputs{Technical: &models.Technical{Format: "flac"}}),
 		"allinone":    ok("allinone", nil, &models.Outputs{Structure: []models.Section{{Start: 0, End: 10, Label: "intro"}, {Start: 10, End: 40, Label: "chorus"}}, Beats: []float64{0.5, 1}, Downbeats: []float64{0.5}}),
 		"cyanite":     ok("cyanite", nil, &models.Outputs{Structure: []models.Section{{Start: 0, End: 100, Label: "verse"}}}),
-		"audd":        ok("audd", nil, &models.Outputs{Recognition: &models.Recognition{Matched: true, Artist: "A", Title: "T"}}),
-		"acrcloud":    ok("acrcloud", nil, &models.Outputs{Recognition: &models.Recognition{Matched: false}}),
+		"audd":        ok("audd", nil, &models.Outputs{Recognition: models.Recognitions{{Matched: true, Artist: "A", Title: "T", Method: models.MethodAudioFingerprint}}}),
+		"acrcloud":    ok("acrcloud", nil, &models.Outputs{Recognition: models.Recognitions{nil, {Matched: false}}}),
 		"musicbrainz": ok("musicbrainz", nil, &models.Outputs{Metadata: map[string]any{"mbid": "x"}}),
 	}
 	results["allinone"].Segments = []models.AnalyzedSegment{{Start: 0, End: 30, Label: "start"}}
@@ -296,13 +308,8 @@ func TestStructureRecognitionMetadata(t *testing.T) {
 	if len(rep.Music.Beats) != 2 || len(rep.Music.Downbeats) != 1 || rep.Provenance["music.beats"].Provider != "allinone" {
 		t.Error("beats")
 	}
-	if rep.Recognition == nil || !rep.Recognition.Matched || rep.Recognition.Provider != "audd" || len(rep.Recognition.Matches) != 2 {
+	if len(rep.Recognition) != 1 || rep.Recognition[0].Provider != "audd" || rep.Provenance["recognition.0"].Method != models.MethodAudioFingerprint {
 		t.Errorf("recognition = %+v", rep.Recognition)
-	}
-	// one answer: no matches list
-	one := Build(&models.Job{}, map[string]*models.ProviderResult{"audd": results["audd"]}, nil, all())
-	if one.Recognition == nil || !one.Recognition.Matched || one.Recognition.Matches != nil {
-		t.Errorf("one answer: %+v", one.Recognition)
 	}
 	if rep.Metadata["musicbrainz"] == nil || rep.Metadata["input"] != nil {
 		t.Errorf("metadata = %v", rep.Metadata)
@@ -497,5 +504,25 @@ func TestDescriptors(t *testing.T) {
 	// the model still gets every key reading next to the harmony values
 	if h, _ := c["harmony"].(map[string]any); len(h["key_readings"].([]map[string]any)) != 3 {
 		t.Fatalf("compact harmony lost the key readings: %v", h)
+	}
+}
+
+// TestRecognitionSources keeps all providers and each provider's own order.
+func TestRecognitionSources(t *testing.T) {
+	rec := &models.Recognition{Matched: true, Artist: "A", Title: "T", Method: models.MethodAudioFingerprint, Links: map[string]string{"source": "private-link"}}
+	results := map[string]*models.ProviderResult{
+		"acrcloud": ok("acrcloud", nil, &models.Outputs{Recognition: models.Recognitions{rec, {Matched: true, Title: "Second", Method: models.MethodAudioFingerprint}}}),
+		"audd":     ok("audd", nil, &models.Outputs{Recognition: models.Recognitions{rec}}),
+		"future":   ok("future", nil, &models.Outputs{Recognition: models.Recognitions{{Matched: true, Title: "Third", Method: "other"}}}),
+	}
+	job := &models.Job{}
+	rep := Build(job, results, nil, all())
+	if len(rep.Recognition) != 4 || rep.Recognition[1].Title != "Second" || rep.Recognition[2].Provider != "audd" ||
+		rep.Recognition[3].Provider != "future" || rep.Provenance["recognition.3"].Method != "other" || rec.Provider != "" {
+		t.Fatalf("recognition: %+v, provenance: %+v", rep.Recognition, rep.Provenance)
+	}
+	data, err := json.Marshal(Compact(job, rep, results)["recognition"])
+	if err != nil || strings.Count(string(data), `"provider"`) != 4 || strings.Contains(string(data), "private-link") {
+		t.Fatalf("summary input: %s, %v", data, err)
 	}
 }

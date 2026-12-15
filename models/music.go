@@ -69,7 +69,14 @@ type Value struct {
 	Scale    string `json:"scale,omitempty"`
 }
 
-// Recognition is the identification of a released recording.
+// Methods identify the evidence behind a recognition candidate.
+const (
+	MethodAudioFingerprint = "audio_fingerprint"
+	MethodLyricsInference  = "lyrics_inference"
+)
+
+// Recognition is one candidate from one provider. Lyrics alone cannot
+// identify a particular recording of the song.
 type Recognition struct {
 	Matched     bool              `json:"matched"`
 	Artist      string            `json:"artist,omitempty"`
@@ -85,5 +92,5 @@ type Recognition struct {
 	IDs         map[string]string `json:"ids,omitempty"`
 	Links       map[string]string `json:"links,omitempty"`
 	Provider    string            `json:"provider,omitempty"`
-	Matches     []Recognition     `json:"matches,omitempty"` // every provider result
+	Method      string            `json:"method,omitempty"`
 }

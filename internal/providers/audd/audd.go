@@ -141,9 +141,9 @@ func (a *AudD) Analyze(ctx context.Context, req *providers.Request) (*models.Pro
 	r.Segments = []models.AnalyzedSegment{{Start: spec.Start, End: spec.Start + f.Duration, Label: "clip"}}
 	r.Usage = &models.Usage{Requests: 1, AudioSeconds: f.Duration}
 
-	rec := &models.Recognition{Matched: false}
 	if res := out.Result; res != nil && res.Title != "" {
-		rec = &models.Recognition{
+		rec := &models.Recognition{
+			Method:  models.MethodAudioFingerprint,
 			Matched: true, Artist: res.Artist, Title: res.Title, Album: res.Album,
 			ReleaseDate: res.ReleaseDate, Label: res.Label, Links: map[string]string{},
 		}
@@ -153,9 +153,8 @@ func (a *AudD) Analyze(ctx context.Context, req *providers.Request) (*models.Pro
 		if s := seconds(res.Timecode); s != nil {
 			rec.Offset = s
 		}
+		r.Ensure().Recognition = models.Recognitions{rec}
 	}
-
-	r.Ensure().Recognition = rec
 	return r, nil
 }
 

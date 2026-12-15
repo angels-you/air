@@ -44,7 +44,7 @@ func (a *Audio) Enabled() bool { return a.cfg.Enabled && a.cfg.AudioEnabled }
 func (a *Audio) Capabilities() []models.Capability {
 	return []models.Capability{
 		models.CapabilityGenre, models.CapabilityMood, models.CapabilityInstruments,
-		models.CapabilityVocals, models.CapabilityDescription,
+		models.CapabilityVocals, models.CapabilityDescription, models.CapabilityLyrics,
 	}
 }
 

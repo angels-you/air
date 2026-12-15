@@ -30,7 +30,7 @@ func (a *Client) SubscribeBase(fn func(v models.ResultBase)) (stop func(), err e
 }
 
 // SubscribeFingerprint calls fn with what identifies the recording of
-// every job: fingerprints, recognition, catalog data.
+// every job, including all audio and lyrics candidates in Recognition.
 func (a *Client) SubscribeFingerprint(fn func(v models.ResultFingerprint)) (stop func(), err error) {
 	return subscribe(a, models.PartFingerprint, fn)
 }

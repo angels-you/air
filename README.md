@@ -14,7 +14,7 @@ AIR has no database and no job HTTP API. Its only state is in NATS: KV for job l
 
 **A provider you enable runs.** `<NAME>_ENABLED=true` with its keys is all it takes: AIR has no approval list and does not check the terms of a provider. Enabled external APIs receive audio or data, so read their terms on commercial use, training and unreleased music before you turn one on. [PROVIDERS.md](PROVIDERS.md) and [LICENSES.md](LICENSES.md) list what is known.
 
-**Shipped defaults.** ffmpeg, chromaprint, librosa and the OpenAI summary are on; everything else is off, the OpenAI text embeddings too. Every price in `config/pricing.json` is `null`, and with `REPORT_STRICT_BUDGET=true` (the default) a paid provider without a price is skipped. So out of the box AIR produces technical reports. See [First music report](#first-music-report).
+**Shipped defaults.** ffmpeg, chromaprint, librosa and the OpenAI summary and lyrics lookup are enabled. The lookup needs a transcription. Other providers are off. Every price in `config/pricing.json` is `null`, and with `REPORT_STRICT_BUDGET=true` (the default) a paid provider without a price is skipped. So out of the box AIR produces technical reports. See [First music report](#first-music-report).
 
 - Source: [github.com/angels-you/air](https://github.com/angels-you/air)
 - Images: `angelsyou/air`, and one image per local model, `angelsyou/air-<name>`
@@ -338,7 +338,7 @@ Every part starts with the same head:
 
 ```json
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "job_id": "01KREPORTER0001",
   "id": 12345,
   "uid": 1001,
@@ -370,7 +370,7 @@ The report is how AIR holds the result of a job inside: the check page shows it,
 
 ```json
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "job_id": "01KREPORTER0001",
   "id": 12345,
   "uid": 1001,
@@ -387,7 +387,7 @@ The report is how AIR holds the result of a job inside: the check page shows it,
   "technical": {},
   "similar_artists": [],
   "similar_tracks": [],
-  "recognition": {},
+  "recognition": [],
   "metadata": {},
   "embeddings": [],
   "fingerprints": [],
@@ -403,7 +403,7 @@ The report is how AIR holds the result of a job inside: the check page shows it,
 }
 ```
 
-`schema_version` is 2. `parts` (not shown) is the state of every part message by key: `{"status", "providers"}`. `summary` is `null` in a technical analysis. `meta` is the `meta` of the job, and `debug` is there only when the job has `options.debug`.
+`schema_version` is 3. `parts` (not shown) is the state of every part message by key: `{"status", "providers"}`. `summary` is `null` in a technical analysis. `meta` is the `meta` of the job, and `debug` is there only when the job has `options.debug`.
 
 The blocks are independent:
 
@@ -416,7 +416,7 @@ The blocks are independent:
 | `structure` | Sections of the track (`start`, `end`, `label`, `confidence`, `provider`) from the first structure provider that answered: `songformer`, `allinone`, `cyanite`. `label` is a section type of `models/section`: `intro`, `verse`, `pre`, `chorus`, `bridge`, `instrumental`, `solo`, `break`, `outro`, `silence`, `unknown`. A chorus is an item with `label: "chorus"`. |
 | `similar_artists`, `similar_tracks` | Each entry has a `method` (`audio_similarity`, `embedding_similarity`, `metadata_similarity`, `catalog_recommendation`, `style_inference`) and its `provider`. GPT suggestions are `style_inference` with `score: null`. |
 | `embeddings` | Vectors per space with model, dimensions, normalization and hashes (`input: "condensed"` when the model heard the track without its repeats, see [Condensed audio](#condensed-audio)): `audio` and `audio_segments` from the audio models, and `description`, `lyrics`, `mood`, `search` only when the text embeddings are on. They are validated and never sent to GPT. The `vectors` part carries the audio spaces only. |
-| `fingerprints`, `recognition` | Chromaprint; AudD and ACRCloud matches |
+| `fingerprints`, `recognition` | Chromaprint fingerprints and a list of candidates from audio or lyrics |
 | `provenance` | The source of each value |
 | `providers` | One short entry per provider: `status`, `model`, `elapsed_ms`, `reused`, `warnings`, `error` (`code`, `message`, `retryable`) |
 | `metadata` | Catalog data only (MusicBrainz and the like) |
@@ -433,7 +433,22 @@ Status:
 
 Unknown values are `null`, never `0`. The full shape is in [schemas/result.json](schemas/result.json) and [models/result.go](models/result.go).
 
-**What is not repeated.** Each fact lives once. Sections are only in `structure`, and the choruses are its items with label `chorus`. Per-provider details and the readings of providers against each other (BPM candidates, key readings, alternative transcriptions) are only in `debug`. A provider failure is only in `providers.<name>.error`; `errors` holds job-level errors. `recognition.matches` appears only when two or more providers answered.
+**What is not repeated.** Each fact lives once. Sections are only in `structure`, and the choruses are its items with label `chorus`. Per-provider details and the readings of providers against each other (BPM candidates, key readings, alternative transcriptions) are only in `debug`. A provider failure is only in `providers.<name>.error`; `errors` holds job-level errors.
+
+
+**Recognition.** Schema 3 returns a flat array in both the gRPC report and the NATS `fingerprint` part. An empty array means no candidates. Check the provider statuses for skipped or failed checks. The updated Go clients also read schema 2 and flatten the old object and its nested matches. Upgrade consumers before the worker.
+
+```json
+"recognition": [
+  {"matched": true, "provider": "audd", "method": "audio_fingerprint", "artist": "A", "title": "T", "score": null, "offset": null},
+  {"matched": true, "provider": "openai_lyrics", "method": "lyrics_inference", "artist": "A", "title": "T", "score": null, "offset": null}
+]
+```
+
+- AIR preserves each source and its ranking, including independent matches for the same song. Provenance uses `recognition.0`, `recognition.1` and so on.
+- `openai_lyrics` sends only the selected transcription to `OPENAI_SUMMARY_MODEL` in a separate request. It can run with `summary=false`. Language detection alone skips the lookup. Set `WHISPER_MODE=transcribe` for words from Whisper.
+- A lyrics candidate suggests a song. Several recordings can share the words. Only audio providers supply recording IDs, timestamps and scores.
+- `OPENAI_LYRICS_ENABLED` defaults to true under `OPENAI_ENABLED`. Use `options.exclude` to skip `openai_lyrics` per job. With an explicit provider list, include both a transcription source and `openai_lyrics`. The lookup has separate usage and cost and uses the `openai_summary` price for the same model unless it has its own price entry.
 
 
 **Genres.** `summary.genres` names only genres of the reference [prompts/refgenres.txt](prompts/refgenres.txt). The model translates every genre and style the providers found into the keys of the reference; a label that is not in it cannot be returned, because the keys are an enum of the response schema.
@@ -463,9 +478,9 @@ Profiles are defined in [config/profiles.json](config/profiles.json), not in cod
 | Profile | Providers |
 |---|---|
 | `technical` | ffmpeg, chromaprint, librosa. No summary. |
-| `local` | Every local model plus the OpenAI summary and embeddings |
+| `local` | Every local model plus OpenAI lyrics lookup, summary and embeddings |
 | `basic` | ffmpeg, librosa, chromaprint, OpenAI summary and embeddings |
-| `standard` | basic + CLAP, OpenAI audio, Whisper, ReccoBeats, MusicBrainz, and Condense for the three that listen |
+| `standard` | basic + CLAP, OpenAI audio, Whisper, OpenAI lyrics lookup, ReccoBeats, MusicBrainz, and Condense for the three that listen |
 | `advanced` | standard + Demucs, All-In-One, Gemini, Cyanite, Last.fm, MusicAtlas, AIMS |
 | `full` | Every enabled and allowed provider |
 | `custom` | `options.providers` of the job |

@@ -4,7 +4,7 @@ Each provider is a package that implements `providers.Provider`. One `Register` 
 
 A provider runs for a job only when all of these hold, in this order:
 
-1. **The environment enables it**: `<NAME>_ENABLED=true`. Every provider except ffmpeg, chromaprint, librosa and the OpenAI summary is off by default.
+1. **The environment enables it**: `<NAME>_ENABLED=true`. Every provider except ffmpeg, chromaprint, librosa, the OpenAI summary and OpenAI lyrics lookup is off by default.
 2. **`Check()` passes**: the keys, model and endpoint are set, and the local model service answers. A failed check makes the provider `unavailable`.
 3. **The profile or `options.providers` includes it**, the job's capability flags want it, and `options.exclude` does not name it.
 4. **The budget allows it**: its estimated cost fits the job budget, and in strict mode its price is in `config/pricing.json`.
@@ -49,6 +49,7 @@ Status key:
 | `basicpitch` | ready | local service `air-basicpitch` | nothing | harmony | Note transcription: note count and density, pitch range and register, pitch-class histogram, polyphony, a key estimate from the notes. The MIDI stays an artifact of the job. |
 | `condense` | ready (tested against a fake service; not yet run in a whole AIR job) | local service `air-condense` | nothing | condense | Not an analyzer of the report: it finds the parts of the 22050 Hz mono mix that repeat and answers the cut list of a version where each sounds once (segments with a rank, groups of repeats). `clap`, `mert`, `muq`, `musicnn`, `panns`, `whisper` (language mode), `openai_audio`, `gemini`, `qwen` and `qwen_local` then read that version (`CONDENSE_PROVIDERS`), cut by AIR from the original. Tracks under `CONDENSE_MIN_DURATION` are `skipped`; a cut that keeps 90 % or more is not used. No weights. |
 | `qwen_local` | unverified | local (GPU container) | nothing | genre, mood, vocals, description | OpenAI-compatible chat endpoint of your inference server |
+| `openai_lyrics` | tested with a mock API | api | selected lyrics only | recognition | Waits for all planned sources of lyrics. A separate Responses call uses `prompts/lyrics_recognition.md` and `schemas/lyrics_recognition.json`. Returns artist and title candidates marked `lyrics_inference`. |
 | `openai_summary` | ready | api | data (no audio) | description, genre, mood, similar (style inference) | Required for a music report. Responses API, `store: false`, Structured Outputs `strict` with `schemas/music_summary.json`. A refusal, incomplete answer or schema violation is a failure, never a partial summary. |
 | `openai_embeddings` | ready | api | data | text embedding | Off by default: the vectors are of generated text, not of the audio, and are not published in any part, only shown on the check page. Description, mood, search text and lyrics in one request; `dimensions` only for `text-embedding-3*`; vectors checked for length, NaN and Infinity |
 | `openai_transcribe` | ready | api | audio | lyrics | Audio Transcriptions API. `gpt-transcribe` returns text and languages; `whisper-1` adds segments (`verbose_json`). Input is the vocals stem when Demucs ran. |

@@ -55,6 +55,9 @@ type Info struct {
 	// their results are in Request.Results (whisper after demucs)
 	After []string
 
+	// AfterCapability waits for all planned sources of the input in this stage.
+	AfterCapability models.Capability
+
 	// AfterAny are alternatives for one thing (the structure of the track
 	// from songformer or allinone), the preferred first: only the first
 	// that is planned is waited for

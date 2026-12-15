@@ -438,6 +438,10 @@ func (a *Consumer) republish(ctx context.Context, msg jetstream.Msg, jobID strin
 		return false
 	}
 
+	// Stored schema 2 recognition objects have been converted to arrays.
+	if res.SchemaVersion == 2 {
+		res.SchemaVersion = models.SchemaVersion
+	}
 	log.Info("nats: report already made, published again without analysis")
 	if a.metrics != nil {
 		a.metrics.Republished()

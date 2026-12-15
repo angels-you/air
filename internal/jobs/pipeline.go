@@ -439,6 +439,7 @@ func newResult(j *models.Job, started time.Time) *models.Result {
 		SimilarTracks:  []models.SimilarTrack{},
 		Embeddings:     []models.Embedding{},
 		Fingerprints:   []models.Fingerprint{},
+		Recognition:    []*models.Recognition{},
 		Metadata:       map[string]any{},
 		Provenance:     map[string]models.Provenance{},
 		Providers:      map[string]*models.ProviderState{},
@@ -493,7 +494,7 @@ func (a *Pipeline) assemble(res *models.Result, j *models.Job, req *providers.Re
 	res.Music = rep.Music
 	res.Summary = published(summary)
 	res.Lyrics = rep.Lyrics
-	res.Recognition = rep.Recognition
+	set(&res.Recognition, rep.Recognition)
 	res.Warnings = append(res.Warnings, rep.Warnings...)
 
 	set(&res.Structure, rep.Structure)

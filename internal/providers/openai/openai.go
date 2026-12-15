@@ -1,5 +1,6 @@
 // Package openai holds the OpenAI providers: openai_summary (Responses
-// API with Structured Outputs, the report), openai_embeddings (text
+// API with Structured Outputs, the report), openai_lyrics (song candidates
+// from transcribed lyrics), openai_embeddings (text
 // embeddings of the report), openai_transcribe (Audio Transcriptions) and
 // openai_audio (audio input analysis). No model version is fixed in the
 // code: every model comes from the environment.
@@ -31,6 +32,8 @@ type Config struct {
 	SummaryTimeout         time.Duration `env:"SUMMARY_TIMEOUT"`
 	SummaryMaxInputTokens  int           `env:"SUMMARY_MAX_INPUT_TOKENS"` // the reservation of the input
 
+	LyricsEnabled bool `env:"LYRICS_ENABLED"`
+
 	AudioEnabled     bool          `env:"AUDIO_ENABLED"`
 	AudioModel       string        `env:"AUDIO_MODEL"`
 	AudioMaxDuration time.Duration `env:"AUDIO_MAX_DURATION"`
@@ -61,6 +64,7 @@ func (a *Config) Defaults() {
 	a.SummaryTimeout = 120 * time.Second
 	a.SummaryMaxInputTokens = 16000
 
+	a.LyricsEnabled = true
 	a.AudioEnabled = false
 	a.AudioMaxDuration = 90 * time.Second
 	a.AudioTimeout = 120 * time.Second

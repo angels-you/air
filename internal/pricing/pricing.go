@@ -123,6 +123,10 @@ func (a *Table) Find(provider, model string) (*Price, string) {
 		return any, provider + "/*"
 	}
 
+	// Both text providers use the same Responses model and token rates.
+	if provider == "openai_lyrics" {
+		return a.Find("openai_summary", model)
+	}
 	return nil, ""
 }
 

@@ -333,6 +333,20 @@ func (a *app) register() error {
 	r.Register(audd.New(cfg.AudD, m))
 	r.Register(acrcloud.New(cfg.ACRCloud, m))
 
+	var lyricsPrompt *openai.Prompt
+	var lyricsSchema *schema.Schema
+	if cfg.OpenAI.Enabled && cfg.OpenAI.LyricsEnabled {
+		lyricsPrompt, err = openai.LoadPrompt(filepath.Join(cfg.PromptsDir, "lyrics_recognition.md"))
+		if err != nil {
+			return err
+		}
+		lyricsSchema, err = schema.Load(filepath.Join(cfg.SchemasDir, "lyrics_recognition.json"))
+		if err != nil {
+			return err
+		}
+	}
+	r.Register(openai.NewLyrics(cfg.OpenAI, lyricsPrompt, lyricsSchema, m))
+
 	// documented only under contract: always unavailable
 	r.Register(providers.NewCyanite(cfg.Cyanite))
 	r.Register(providers.NewBridge(cfg.Bridge))

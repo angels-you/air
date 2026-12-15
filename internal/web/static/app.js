@@ -543,16 +543,16 @@
     return Object.entries(m).filter(([, v]) => v).map(([k, v]) => k + ":" + v).join(" ");
   }
 
-  function recognitionCard(rec) {
-    if (!rec) return null;
-    const main = kv([
-      ["matched", rec.matched], ["artist", rec.artist], ["title", rec.title], ["album", rec.album],
+  function recognitionCard(matches) {
+    if (!matches || !matches.length) return null;
+    const items = matches.map((rec) => sub(rec.provider + " · " + words(rec.method), kv([
+      ["artist", rec.artist], ["title", rec.title], ["album", rec.album],
       ["release date", rec.release_date], ["label", rec.label], ["isrc", rec.isrc], ["upc", rec.upc],
-      ["score", score(rec) === "—" ? null : score(rec)], ["offset", rec.offset, "s"], ["provider", rec.provider],
+      ["score", score(rec) === "—" ? null : score(rec)], ["offset", rec.offset, "s"],
       ["ids", ids(rec.ids) || null], ["links", rec.links ? Object.keys(rec.links).join(", ") : null],
-    ]);
-    const rows = (rec.matches || []).map((x) => row([[x.provider, "strong"], x.matched ? "yes" : "no", x.artist || "", x.title || "", [score(x), "num"]]));
-    return card("Recognition", "released music only", main, sub("Every provider", table(["provider", "matched", "artist", "title", "score"], rows)));
+    ])));
+    const note = matches.some((rec) => rec.method === "lyrics_inference") ? "Lyrics suggest a song. The recording may differ." : "";
+    return card("Recognition", note, ...items);
   }
 
   function technicalCard(t) {

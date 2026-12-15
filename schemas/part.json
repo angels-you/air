@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "version": "1.0.0",
+  "version": "3.0.0",
   "title": "AIR result part (NATS_RESULT_*)",
   "description": "One part of a report, published on the subject of its part as soon as the providers it is made of have ended. A job is answered only in parts: the complete part ends it. The data blocks are the blocks of schemas/result.json with the same name.",
   "type": "object",
@@ -16,7 +16,7 @@
   ],
   "properties": {
     "schema_version": {
-      "const": 2
+      "const": 3
     },
     "job_id": {
       "type": "string",
@@ -237,10 +237,16 @@
           "type": "array"
         },
         "recognition": {
-          "type": [
-            "object",
-            "null"
-          ]
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["matched", "provider", "method"],
+            "properties": {
+              "matched": {"const": true},
+              "provider": {"type": "string", "minLength": 1},
+              "method": {"type": "string", "minLength": 1}
+            }
+          }
         },
         "metadata": {
           "type": [

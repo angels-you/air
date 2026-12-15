@@ -99,8 +99,25 @@ type ResultBase struct {
 type ResultFingerprint struct {
 	PartHead
 	Fingerprints []Fingerprint  `json:"fingerprints"`
-	Recognition  *Recognition   `json:"recognition"`
+	Recognition  []*Recognition `json:"recognition"`
 	Metadata     map[string]any `json:"metadata"` // catalog data: musicbrainz, ...
+}
+
+// UnmarshalJSON also reads fingerprint messages retained from schema 2.
+func (a *ResultFingerprint) UnmarshalJSON(data []byte) error {
+	type plain ResultFingerprint
+	var v struct {
+		plain
+		Recognition Recognitions `json:"recognition"`
+	}
+	if err := json.Unmarshal(data, &v); err != nil {
+		return err
+	}
+
+	*a = ResultFingerprint(v.plain)
+	a.Recognition = list(v.Recognition)
+	a.ID = IDOf(data)
+	return nil
 }
 
 // ResultTone is the measured music: tempo, key, features, spectrum. It
@@ -333,7 +350,7 @@ func (a *Result) Message(key string) *Message {
 		m.Body = &ResultBase{PartHead: h, Technical: a.Technical}
 
 	case string(PartFingerprint):
-		m.Body = &ResultFingerprint{PartHead: h, Fingerprints: list(a.Fingerprints), Recognition: a.Recognition, Metadata: a.Metadata}
+		m.Body = &ResultFingerprint{PartHead: h, Fingerprints: list(a.Fingerprints), Recognition: list(a.Recognition), Metadata: a.Metadata}
 
 	case string(PartTone):
 		m.Body = &ResultTone{PartHead: h, Music: a.Music.Tone()}

@@ -43,7 +43,7 @@ type Report struct {
 	SimilarTracks  []models.SimilarTrack
 	Embeddings     []models.Embedding
 	Fingerprints   []models.Fingerprint
-	Recognition    *models.Recognition
+	Recognition    []*models.Recognition
 	Metadata       map[string]any
 	Provenance     map[string]models.Provenance
 	Warnings       []string
@@ -467,8 +467,19 @@ func (a *builder) stems(m *models.Music) {
 	a.prov("music.stems", "demucs", "source_separation")
 }
 
-// lyrics chooses the most reliable transcription and keeps the others.
-func (a *builder) lyrics(summary *models.Summary) {
+// LyricsText selects the same transcription used by the final report.
+func LyricsText(results map[string]*models.ProviderResult) string {
+	b := builder{results: results}
+	chosen, _ := b.transcription()
+	if chosen == nil {
+		return ""
+	}
+	return strings.TrimSpace(chosen.Text)
+}
+
+// transcription prefers a full transcription to words from a short clip.
+// Within each group the provider order breaks confidence ties.
+func (a *builder) transcription() (*models.Lyrics, []*models.Lyrics) {
 	var list []*models.Lyrics
 	for _, r := range a.ordered(lyricsOrder) {
 		if r.Out.Lyrics != nil && strings.TrimSpace(r.Out.Lyrics.Text) != "" {
@@ -480,23 +491,34 @@ func (a *builder) lyrics(summary *models.Summary) {
 		}
 	}
 
-	if len(list) == 0 {
+	var best *models.Lyrics
+	for _, l := range list {
+		switch {
+		case best == nil:
+			best = l
+		case (l.Source == "clip") != (best.Source == "clip"):
+			if l.Source != "clip" {
+				best = l
+			}
+		case l.Confidence != nil && (best.Confidence == nil || *l.Confidence > *best.Confidence+0.05):
+			best = l
+		}
+	}
+	return best, list
+}
+
+// lyrics keeps the selected transcription and the alternatives for debugging.
+func (a *builder) lyrics(summary *models.Summary) {
+	best, list := a.transcription()
+	if best == nil {
 		a.language()
 		return
 	}
 
-	// the most confident; the preference order on a tie or unknown
-	best := 0
-	for i, l := range list {
-		if l.Confidence != nil && (list[best].Confidence == nil || *l.Confidence > *list[best].Confidence+0.05) {
-			best = i
-		}
-	}
-
-	chosen := *list[best]
+	chosen := *best
 	chosen.Available = true
-	for i, l := range list {
-		if i != best {
+	for _, l := range list {
+		if l != best {
 			a.report.LyricsAlternatives = append(a.report.LyricsAlternatives, *l)
 		}
 	}
@@ -708,42 +730,19 @@ func (a *builder) fingerprints() {
 	}
 }
 
-// recognition: the first match; every provider answer is kept when two or
-// more providers answered.
+// recognition preserves provider order and each provider's ranking.
+// Independent sources may identify the same song.
 func (a *builder) recognition() {
-	var all []models.Recognition
 	for _, r := range a.ordered([]string{"acrcloud", "audd"}) {
-		if r.Out.Recognition != nil {
-			x := *r.Out.Recognition
+		for _, rec := range r.Out.Recognition {
+			if rec == nil || !rec.Matched {
+				continue
+			}
+			x := *rec
 			x.Provider = r.Provider
-			all = append(all, x)
+			a.prov(fmt.Sprintf("recognition.%d", len(a.report.Recognition)), x.Provider, x.Method)
+			a.report.Recognition = append(a.report.Recognition, &x)
 		}
-	}
-
-	if len(all) == 0 {
-		return
-	}
-
-	var out models.Recognition
-	for _, x := range all {
-		if x.Matched {
-			out = x
-			break
-		}
-	}
-
-	if !out.Matched {
-		out = models.Recognition{Matched: false}
-	}
-
-	// every answer side by side only when two providers answered
-	out.Matches = nil
-	if len(all) > 1 {
-		out.Matches = all
-	}
-	a.report.Recognition = &out
-	if out.Matched {
-		a.prov("recognition", out.Provider, "audio_fingerprint")
 	}
 }
 

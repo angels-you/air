@@ -128,8 +128,15 @@ func Compact(job *models.Job, rep *Report, results map[string]*models.ProviderRe
 		}
 	}
 
-	if rec := rep.Recognition; rec != nil && rec.Matched {
-		in["recognition"] = map[string]any{"artist": rec.Artist, "title": rec.Title, "album": rec.Album, "release_date": rec.ReleaseDate, "provider": rec.Provider}
+	if len(rep.Recognition) > 0 {
+		var matches []map[string]string
+		for _, rec := range rep.Recognition {
+			matches = append(matches, map[string]string{
+				"artist": rec.Artist, "title": rec.Title, "album": rec.Album,
+				"release_date": rec.ReleaseDate, "provider": rec.Provider, "method": rec.Method,
+			})
+		}
+		in["recognition"] = matches
 	}
 
 	if mb, ok := rep.Metadata["musicbrainz"]; ok {

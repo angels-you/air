@@ -177,7 +177,6 @@ func (a *ACRCloud) Analyze(ctx context.Context, req *providers.Request) (*models
 	switch out.Status.Code {
 	case 0:
 	case 1001:
-		r.Ensure().Recognition = &models.Recognition{Matched: false}
 		return r, nil
 	case 3001, 3014:
 		return nil, models.NewError(models.CodeInvalidCredentials, "acrcloud: "+providers.Cut(out.Status.Msg, 200), false, nil)
@@ -187,7 +186,7 @@ func (a *ACRCloud) Analyze(ctx context.Context, req *providers.Request) (*models
 		return nil, models.NewError(models.CodeProviderError, "acrcloud status "+strconv.Itoa(out.Status.Code)+": "+providers.Cut(out.Status.Msg, 200), false, nil)
 	}
 
-	rec := &models.Recognition{Matched: false}
+	outputs := r.Ensure()
 	for _, m := range out.Metadata.Music {
 		if m.Title == "" {
 			continue
@@ -198,7 +197,8 @@ func (a *ACRCloud) Analyze(ctx context.Context, req *providers.Request) (*models
 			names = append(names, ar.Name)
 		}
 
-		rec = &models.Recognition{
+		rec := &models.Recognition{
+			Method:  models.MethodAudioFingerprint,
 			Matched: true, Title: m.Title, Artist: strings.Join(names, ", "), Album: m.Album.Name,
 			Label: m.Label, ReleaseDate: m.ReleaseDate, Score: m.Score, ScoreType: "acrcloud_score",
 			IDs: map[string]string{"acrcloud": m.ACRID},
@@ -210,10 +210,8 @@ func (a *ACRCloud) Analyze(ctx context.Context, req *providers.Request) (*models
 		}
 
 		rec.ISRC, rec.UPC = externalIDs(m.ExternalIDs)
-		break
+		outputs.Recognition = append(outputs.Recognition, rec)
 	}
-
-	r.Ensure().Recognition = rec
 	return r, nil
 }
 

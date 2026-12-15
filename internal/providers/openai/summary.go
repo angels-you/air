@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"os"
 	"regexp"
 	"strings"
@@ -51,10 +50,7 @@ func LoadPrompt(path string) (*Prompt, error) {
 // embeddings, fingerprints, urls or paths, and its output never replaces
 // a measured value.
 type Summary struct {
-	cfg      Config
-	client   *providers.Client
-	prompt   *Prompt
-	schema   *schema.Schema
+	structured
 	language string
 	agg      aggregate.Options
 
@@ -149,7 +145,10 @@ func (a *Summary) vocabulary() map[string][]string {
 
 // NewSummary is the provider; language is REPORT_LANGUAGE.
 func NewSummary(cfg Config, prompt *Prompt, s *schema.Schema, language string, agg aggregate.Options, observer providers.HTTPObserver) *Summary {
-	return &Summary{cfg: cfg, client: cfg.client(providers.OpenAISummary, observer), prompt: prompt, schema: s, language: language, agg: agg}
+	return &Summary{
+		structured: structured{cfg: cfg, client: cfg.client(providers.OpenAISummary, observer), prompt: prompt, schema: s},
+		language:   language, agg: agg,
+	}
 }
 
 // Name of the provider.
@@ -202,75 +201,14 @@ func (a *Summary) Estimate(req *providers.Request) (string, *models.Usage) {
 	return a.cfg.SummaryModel, &models.Usage{InputTokens: in, OutputTokens: int64(a.cfg.SummaryMaxOutputTokens), Requests: 1}
 }
 
-// responseRequest is POST /v1/responses.
-type responseRequest struct {
-	Model           string         `json:"model"`
-	Instructions    string         `json:"instructions"`
-	Input           []inputMessage `json:"input"`
-	Text            textConfig     `json:"text"`
-	MaxOutputTokens int            `json:"max_output_tokens"`
-	Store           bool           `json:"store"`
-}
-
-// inputMessage is one input item.
-type inputMessage struct {
-	Role    string         `json:"role"`
-	Content []inputContent `json:"content"`
-}
-
-// inputContent is one content part.
-type inputContent struct {
-	Type string `json:"type"`
-	Text string `json:"text"`
-}
-
-// textConfig asks for Structured Outputs.
-type textConfig struct {
-	Format formatConfig `json:"format"`
-}
-
-// formatConfig is the json schema format.
-type formatConfig struct {
-	Type   string         `json:"type"`
-	Name   string         `json:"name"`
-	Schema map[string]any `json:"schema"`
-	Strict bool           `json:"strict"`
-}
-
-// response is the answer of /v1/responses.
-type response struct {
-	ID                string `json:"id"`
-	Model             string `json:"model"`
-	Status            string `json:"status"`
-	IncompleteDetails *struct {
-		Reason string `json:"reason"`
-	} `json:"incomplete_details"`
-	Error *struct {
-		Code    string `json:"code"`
-		Message string `json:"message"`
-	} `json:"error"`
-	Output []struct {
-		Type    string `json:"type"`
-		Content []struct {
-			Type    string `json:"type"`
-			Text    string `json:"text"`
-			Refusal string `json:"refusal"`
-		} `json:"content"`
-	} `json:"output"`
-	Usage *struct {
-		InputTokens        int64 `json:"input_tokens"`
-		OutputTokens       int64 `json:"output_tokens"`
-		InputTokensDetails struct {
-			CachedTokens int64 `json:"cached_tokens"`
-		} `json:"input_tokens_details"`
-	} `json:"usage"`
-}
-
 // Analyze aggregates the results, asks the model and validates the
 // answer against the schema.
 func (a *Summary) Analyze(ctx context.Context, req *providers.Request) (*models.ProviderResult, error) {
-	rep := aggregate.Build(req.Job, req.Results.All(), nil, a.agg)
-	input := aggregate.Compact(req.Job, rep, req.Results.All())
+	options := a.agg
+	options.WantLyrics = options.WantLyrics && req.Options.Lyrics
+	results := req.Results.All()
+	rep := aggregate.Build(req.Job, results, nil, options)
+	input := aggregate.Compact(req.Job, rep, results)
 
 	language := req.Language
 	if language == "" {
@@ -290,116 +228,16 @@ func (a *Summary) Analyze(ctx context.Context, req *providers.Request) (*models.
 		return nil, models.NewError(models.CodeInternal, "cannot encode the summary input", false, err)
 	}
 
-	body := responseRequest{
-		Model:        a.cfg.SummaryModel,
-		Instructions: a.text(),
-		Input: []inputMessage{{
-			Role:    "user",
-			Content: []inputContent{{Type: "input_text", Text: string(data)}},
-		}},
-		Text: textConfig{Format: formatConfig{
-			Type:   "json_schema",
-			Name:   "music_summary",
-			Schema: a.schema.Raw(),
-			Strict: true,
-		}},
-		MaxOutputTokens: a.cfg.SummaryMaxOutputTokens,
-		Store:           false,
+	var s models.Summary
+	r, err := a.request(ctx, a, "music_summary", a.text(), string(data), a.cfg.SummaryMaxOutputTokens, &s)
+	if err != nil {
+		return nil, err
 	}
-
-	call := providers.Call{
-		Build:    providers.JSONRequest(http.MethodPost, a.cfg.endpoint("/responses"), body, a.cfg.headers()),
-		Classify: classify,
-	}
-
-	resp, perr := a.client.Do(ctx, call)
-	if perr != nil {
-		return nil, perr
-	}
-
-	return a.parse(resp, language)
-}
-
-// parse validates the answer: a refusal, an incomplete answer or a
-// schema violation is a failure, never a partial summary.
-func (a *Summary) parse(resp *providers.Response, language string) (*models.ProviderResult, error) {
-	var out response
-	if perr := providers.Decode(resp.Body, &out); perr != nil {
-		return nil, perr
-	}
-
-	r := providers.NewResult(a, models.StatusComplete)
-	r.Attempts = resp.Attempts
-	r.Model = out.Model
-	if r.Model == "" {
-		r.Model = a.cfg.SummaryModel
-	}
-	r.Version = r.Model
-
-	if out.Usage != nil {
-		r.Usage = &models.Usage{
-			InputTokens:  out.Usage.InputTokens,
-			OutputTokens: out.Usage.OutputTokens,
-			CachedTokens: out.Usage.InputTokensDetails.CachedTokens,
-			Requests:     1,
-		}
-	}
-
-	r.Data = map[string]any{"response_id": out.ID, "prompt_version": a.prompt.Version, "prompt_sha256": a.prompt.SHA256}
 	if a.genres != nil {
 		r.Data["genres_sha256"] = a.genres.SHA256
 	}
-
-	fail := func(code, message string) (*models.ProviderResult, error) {
-		r.Status = models.StatusFailed
-		r.Error = models.NewError(code, message, false, nil)
+	if !r.Status.Useful() {
 		return r, nil
-	}
-
-	if out.Error != nil {
-		return fail(models.CodeProviderError, "response error: "+providers.Cut(out.Error.Message, 300))
-	}
-
-	var text, refusal string
-	for _, item := range out.Output {
-		if item.Type != "message" {
-			continue
-		}
-
-		for _, c := range item.Content {
-			switch c.Type {
-			case "output_text":
-				text += c.Text
-			case "refusal":
-				refusal += c.Refusal
-			}
-		}
-	}
-
-	switch {
-	case refusal != "":
-		return fail(models.CodeRefusal, "the model refused: "+providers.Cut(refusal, 300))
-	case out.Status == "incomplete":
-		reason := ""
-		if out.IncompleteDetails != nil {
-			reason = out.IncompleteDetails.Reason
-		}
-		return fail(models.CodeIncomplete, "the response is incomplete: "+reason)
-	case out.Status != "" && out.Status != "completed":
-		return fail(models.CodeProviderError, "response status "+out.Status)
-	case strings.TrimSpace(text) == "":
-		return fail(models.CodeBadResponse, "the response has no text")
-	}
-
-	err := a.schema.ValidateJSON([]byte(text))
-	if err != nil {
-		return fail(models.CodeSchemaViolation, "the summary does not match the schema: "+providers.Cut(err.Error(), 500))
-	}
-
-	var s models.Summary
-	err = json.Unmarshal([]byte(text), &s)
-	if err != nil {
-		return fail(models.CodeSchemaViolation, "the summary does not decode: "+err.Error())
 	}
 
 	if s.Language == "" {

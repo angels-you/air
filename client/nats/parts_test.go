@@ -31,6 +31,10 @@ func report(j *models.Job) *models.Result {
 		},
 		Structure:    []models.Section{{Start: 0, End: 10, Label: "intro"}},
 		Fingerprints: []models.Fingerprint{{Provider: "chromaprint", Fingerprint: "AQAA"}},
+		Recognition: []*models.Recognition{
+			{Matched: true, Provider: "audd", Method: models.MethodAudioFingerprint, Title: "T"},
+			{Matched: true, Provider: "openai_lyrics", Method: models.MethodLyricsInference, Title: "T"},
+		},
 		Lyrics: &models.Lyrics{
 			Available: true, Language: "en", Text: "la la", Provider: "whisper",
 			Summary: "about singing", Topics: []string{"joy"}, Explicit: &yes,
@@ -215,7 +219,8 @@ func TestSubscribeParts(t *testing.T) {
 		t.Fatalf("struct = %+v", st)
 	}
 
-	if fp := got["fingerprint"][0].(models.ResultFingerprint); len(fp.Fingerprints) != 1 || fp.Fingerprints[0].Fingerprint != "AQAA" {
+	if fp := got["fingerprint"][0].(models.ResultFingerprint); len(fp.Fingerprints) != 1 || fp.Fingerprints[0].Fingerprint != "AQAA" ||
+		len(fp.Recognition) != 2 || fp.Recognition[0].Provider != "audd" || fp.Recognition[1].Method != models.MethodLyricsInference {
 		t.Fatalf("fingerprint = %+v", fp)
 	}
 
