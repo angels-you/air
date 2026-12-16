@@ -22,7 +22,7 @@ var (
 	tempoOrder     = []string{"essentia", "librosa", "cyanite", "reccobeats"}
 	keyOrder       = []string{"essentia", "cyanite", "librosa"}
 	beatsOrder     = []string{"allinone", models.RunpodBundle, "librosa"}
-	structureOrder = []string{"songformer", "allinone", models.RunpodBundle, "cyanite"}
+	structureOrder = []string{"songformer", "allinone", models.RunpodBundle, "cyanite", models.StructureMath}
 	featuresOrder  = []string{"reccobeats", "cyanite", "essentia"}
 	lyricsOrder    = []string{"whisper", models.RunpodBundle, "openai_transcribe", "gemini"}
 )

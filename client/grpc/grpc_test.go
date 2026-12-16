@@ -1,6 +1,7 @@
 package airgrpc
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -15,6 +16,7 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
+	"github.com/angels-you/air/client"
 	"github.com/angels-you/air/models"
 	"github.com/angels-you/air/proto"
 )
@@ -359,5 +361,20 @@ func TestRecognition(t *testing.T) {
 		if err != nil || r.ID != int64(9007199254740993) || len(r.Recognition) != 2 || r.Recognition[0].Provider != "acrcloud" {
 			t.Fatalf("report: %+v, err: %v", r, err)
 		}
+	}
+}
+
+// TestWaveformJob checks the standalone request and response over gRPC.
+func TestWaveformJob(t *testing.T) {
+	a := newRig(t, "")
+	a.fake.report = []byte(`{"status":"complete","structure":[{"provider":"structure-math","start":0,"end":90.5,"label":"unknown"}]}`)
+	job := client.NewStructureJob("track", 90.5, []byte{0, 127, 255})
+	r, err := a.client.Analyze(t.Context(), job)
+	if err != nil || len(r.Structure) != 1 || r.Structure[0].Provider != models.StructureMath {
+		t.Fatalf("report: %+v %v", r, err)
+	}
+	var got models.Job
+	if err := json.Unmarshal(a.fake.job, &got); err != nil || !got.WaveformOnly() || *got.Technical.Duration != 90.5 || !bytes.Equal(got.Waveform, job.Waveform) {
+		t.Fatalf("job: %+v %v", got, err)
 	}
 }

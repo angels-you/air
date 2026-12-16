@@ -16,7 +16,7 @@ func clean(t *testing.T, env map[string]string) {
 	t.Helper()
 	for _, kv := range os.Environ() {
 		k, _, _ := strings.Cut(kv, "=")
-		for _, p := range []string{"NATS_", "OPENAI_", "APP_", "REPORT_", "RUNPOD_", "CLAP_", "WHISPER_", "CONDENSE_", "ALLOWED_", "ALLOW_", "TEMP_", "NO_TRAINING", "PORT", "PASS", "WEB_", "HEALTH_", "GRPC_"} {
+		for _, p := range []string{"NATS_", "OPENAI_", "APP_", "REPORT_", "RUNPOD_", "CLAP_", "WHISPER_", "CONDENSE_", "STRUCTURE_MATH_", "ALLOWED_", "ALLOW_", "TEMP_", "NO_TRAINING", "PORT", "PASS", "WEB_", "HEALTH_", "GRPC_"} {
 			if strings.HasPrefix(k, p) {
 				t.Setenv(k, "")
 				os.Unsetenv(k)
@@ -301,5 +301,22 @@ func TestRunpod(t *testing.T) {
 	t.Setenv("CLAP_DEVICE", "cpu")
 	if _, err := Load(); err != nil {
 		t.Fatal("local CLAP requires Runpod", err)
+	}
+}
+
+// TestStructureMath checks the time units and invalid ranges of the built-in fallback.
+func TestStructureMath(t *testing.T) {
+	clean(t, map[string]string{"APP_ENV": "development", "STRUCTURE_MATH_MIN_DURATION": "10s", "STRUCTURE_MATH_MAX_DURATION": "9m", "STRUCTURE_MATH_SMOOTH_WINDOW": "1s", "STRUCTURE_MATH_FEATURE_STEP": "250ms", "STRUCTURE_MATH_BOUNDARY_WINDOW": "0s", "STRUCTURE_MATH_SPLIT_WINDOW": "20s"})
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := cfg.StructureMath
+	if c.MinDuration != 10*time.Second || c.MaxDuration != 9*time.Minute || c.SmoothWindow != time.Second || c.FeatureStep != 250*time.Millisecond || c.BoundaryWindow != 0 || c.SplitWindow != 20*time.Second {
+		t.Fatalf("%+v", c)
+	}
+	t.Setenv("STRUCTURE_MATH_MAX_DURATION", "5s")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "STRUCTURE_MATH_MAX_DURATION") {
+		t.Fatal(err)
 	}
 }

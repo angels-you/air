@@ -26,6 +26,7 @@ import (
 	"github.com/angels-you/air/internal/providers/qwen"
 	"github.com/angels-you/air/internal/providers/reccobeats"
 	"github.com/angels-you/air/internal/runpod"
+	structuremath "github.com/angels-you/air/services/structure-math"
 )
 
 // Config holds every setting.
@@ -91,22 +92,23 @@ type Config struct {
 	NATS NATS `prefix:"NATS_"`
 
 	// providers
-	FFmpeg      local.FFmpegConfig      `prefix:"FFMPEG_"`
-	Chromaprint local.ChromaprintConfig `prefix:"CHROMAPRINT_"`
-	Librosa     local.ServiceConfig     `prefix:"LIBROSA_"`
-	Essentia    local.ServiceConfig     `prefix:"ESSENTIA_"`
-	Runpod      runpod.Config           `prefix:"RUNPOD_"`
-	CLAP        local.CLAPConfig        `prefix:"CLAP_"`
-	Demucs      local.ServiceConfig     `prefix:"DEMUCS_"`
-	Whisper     local.WhisperConfig     `prefix:"WHISPER_"`
-	AllInOne    local.ServiceConfig     `prefix:"ALLINONE_"`
-	SongFormer  local.ServiceConfig     `prefix:"SONGFORMER_"`
-	MusiCNN     local.ServiceConfig     `prefix:"MUSICNN_"`
-	MERT        local.MERTConfig        `prefix:"MERT_"`
-	MuQ         local.MuQConfig         `prefix:"MUQ_"`
-	PANNs       local.ServiceConfig     `prefix:"PANNS_"`
-	BasicPitch  local.ServiceConfig     `prefix:"BASICPITCH_"`
-	Condense    local.CondenseConfig    `prefix:"CONDENSE_"`
+	FFmpeg        local.FFmpegConfig      `prefix:"FFMPEG_"`
+	Chromaprint   local.ChromaprintConfig `prefix:"CHROMAPRINT_"`
+	Librosa       local.ServiceConfig     `prefix:"LIBROSA_"`
+	Essentia      local.ServiceConfig     `prefix:"ESSENTIA_"`
+	Runpod        runpod.Config           `prefix:"RUNPOD_"`
+	CLAP          local.CLAPConfig        `prefix:"CLAP_"`
+	Demucs        local.ServiceConfig     `prefix:"DEMUCS_"`
+	Whisper       local.WhisperConfig     `prefix:"WHISPER_"`
+	AllInOne      local.ServiceConfig     `prefix:"ALLINONE_"`
+	StructureMath structuremath.Config    `prefix:"STRUCTURE_MATH_"`
+	SongFormer    local.ServiceConfig     `prefix:"SONGFORMER_"`
+	MusiCNN       local.ServiceConfig     `prefix:"MUSICNN_"`
+	MERT          local.MERTConfig        `prefix:"MERT_"`
+	MuQ           local.MuQConfig         `prefix:"MUQ_"`
+	PANNs         local.ServiceConfig     `prefix:"PANNS_"`
+	BasicPitch    local.ServiceConfig     `prefix:"BASICPITCH_"`
+	Condense      local.CondenseConfig    `prefix:"CONDENSE_"`
 
 	OpenAI      openai.Config      `prefix:"OPENAI_"`
 	Gemini      gemini.Config      `prefix:"GEMINI_"`
@@ -258,6 +260,7 @@ func (a *Config) defaults() {
 	a.Demucs = model(false, "http://air-demucs:8080", "htdemucs", 1500*time.Second)
 	a.Whisper = local.WhisperConfig{ServiceConfig: model(false, "http://air-whisper:8080", "base", 1500*time.Second), ComputeType: "int8", VocalsOnly: true, Mode: local.WhisperLanguage, InstrumentalSkip: local.WhisperInstrumentalSkip}
 	a.AllInOne = model(false, "http://air-allinone:8090", "harmonix-all", 1800*time.Second)
+	a.StructureMath = structuremath.Defaults()
 	a.SongFormer = model(false, "http://air-songformer:8080", "SongFormer", 900*time.Second)
 	a.MusiCNN = model(false, "http://air-musicnn:8090", "", 300*time.Second)
 	a.MERT = local.MERTConfig{ServiceConfig: model(false, "http://air-mert:8080", "m-a-p/MERT-v1-95M", 300*time.Second), Revision: "12af15fef9d0ac838c3f475bfbbf26d2060dd4f5"}
@@ -403,6 +406,7 @@ func (a *Config) Validate() error {
 		errs = append(errs, err)
 	}
 
+	errs = append(errs, a.StructureMath.Validate())
 	errs = append(errs, a.validateDirs()...)
 	errs = append(errs, a.NATS.validate()...)
 	errs = append(errs, a.GRPC.validate(a.HealthPort, a.Port)...)

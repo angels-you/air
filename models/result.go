@@ -8,6 +8,9 @@ import (
 // SchemaVersion of the report.
 const SchemaVersion = 3
 
+// MaxReportBytes is the default AIR gRPC client receive limit.
+const MaxReportBytes = 64 << 20
+
 // Result is the report of one job, made of independent blocks. It is not
 // published as a whole: the job is answered by its parts (Messages,
 // Complete; parts.go), each a cut of this report. The check page shows it

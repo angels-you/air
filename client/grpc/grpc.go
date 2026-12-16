@@ -39,10 +39,7 @@ import (
 	"github.com/angels-you/air/proto"
 )
 
-// maxReport is the largest report the client accepts by default, bytes.
-const maxReport = 64 << 20
-
-// ErrNoURL is a job without an audio url: nothing is sent.
+// ErrNoURL means a job needs audio and has no URL.
 var ErrNoURL = errors.New("air grpc: the job has no url")
 
 // Client calls one AIR over gRPC. Safe for concurrent use.
@@ -63,7 +60,7 @@ func Dial(addr string, tls bool, token string, opts ...grpc.DialOption) (*Client
 
 	all := []grpc.DialOption{
 		grpc.WithTransportCredentials(creds),
-		grpc.WithDefaultCallOptions(grpc.MaxCallRecvMsgSize(maxReport)),
+		grpc.WithDefaultCallOptions(grpc.MaxCallRecvMsgSize(models.MaxReportBytes)),
 	}
 	all = append(all, opts...)
 
@@ -90,7 +87,7 @@ func (a *Client) Analyze(ctx context.Context, job *models.Job) (*models.Result, 
 // AnalyzeWithProgress delivers events to progress in order, then returns the
 // whole report. A nil callback uses the original unary method.
 func (a *Client) AnalyzeWithProgress(ctx context.Context, job *models.Job, progress func(models.Progress)) (*models.Result, error) {
-	if job == nil || strings.TrimSpace(job.URL) == "" {
+	if job == nil || (strings.TrimSpace(job.URL) == "" && !job.WaveformOnly()) {
 		return nil, ErrNoURL
 	}
 

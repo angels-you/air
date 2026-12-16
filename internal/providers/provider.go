@@ -71,7 +71,7 @@ type Info struct {
 	SendsAudio bool   // the audio leaves Music Angels infrastructure
 	SendsData  bool   // metadata or analysis results leave it
 	Verified   bool   // checked against the official documentation
-	Required   bool   // a mandatory stage: ffmpeg, openai_summary
+	Required   bool   // a mandatory stage: ffmpeg, structure-math, openai_summary
 	Free       bool   // no external price (local tools, free catalogs)
 
 	Timeout time.Duration // one Analyze call, 0: the stage deadline only
@@ -142,6 +142,9 @@ func (a *Request) changed() {
 
 // Duration of the track in seconds.
 func (a *Request) Duration() float64 {
+	if a.Job != nil && a.Job.WaveformOnly() {
+		return *a.Job.Technical.Duration
+	}
 	if a.Probe == nil {
 		return 0
 	}
@@ -188,7 +191,7 @@ func (a *Results) Useful(name string) *models.ProviderResult {
 }
 
 // StructureProviders find the sections of a track, the preferred first.
-var StructureProviders = []string{"songformer", "allinone", models.RunpodBundle, "cyanite"}
+var StructureProviders = []string{"songformer", "allinone", models.RunpodBundle, "cyanite", models.StructureMath}
 
 // StructureLocal are the structure providers of the analyze stage: what a
 // provider that cuts its clip from the chorus names in Info.AfterAny.

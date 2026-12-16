@@ -153,11 +153,12 @@ type Planned struct {
 
 // Plan is the providers of a job: those that run and the refusals.
 type Plan struct {
-	Profile  string
-	Summary  bool // a music report was asked for (even if the summary cannot run: the report is then partial), else a technical analysis
-	Run      []*Planned
-	Refused  []*models.ProviderResult
-	Warnings []string
+	Profile      string
+	WaveformOnly bool // no audio file or external providers
+	Summary      bool // a music report was asked for (even if the summary cannot run: the report is then partial), else a technical analysis
+	Run          []*Planned
+	Refused      []*models.ProviderResult
+	Warnings     []string
 }
 
 // Names of the planned providers.
@@ -225,10 +226,16 @@ func (a *Registry) Plan(job *models.Job, defaultProfile string) (*Plan, error) {
 		names = a.combineModels(names, o.Exclude)
 	}
 
-	summary := o.Summary && prof.WantsSummary()
+	plan.WaveformOnly = job.WaveformOnly()
+	summary := !plan.WaveformOnly && o.Summary && prof.WantsSummary()
 
-	// mandatory: technical analysis always, the summary of a music report
-	names = prepend(names, FFmpeg)
+	// Every job includes waveform analysis, even with an explicit provider list.
+	if !plan.WaveformOnly {
+		names = prepend(names, FFmpeg)
+	}
+	if _, registered := a.Get(models.StructureMath); registered {
+		names = appendOnce(names, models.StructureMath)
+	}
 	if summary {
 		names = appendOnce(names, OpenAISummary)
 	} else {
@@ -242,8 +249,8 @@ func (a *Registry) Plan(job *models.Job, defaultProfile string) (*Plan, error) {
 	}
 
 	for _, x := range o.Exclude {
-		if x == FFmpeg {
-			plan.Warnings = append(plan.Warnings, "ffmpeg is mandatory and cannot be excluded")
+		if x == FFmpeg || x == models.StructureMath {
+			plan.Warnings = append(plan.Warnings, x+" is mandatory and cannot be excluded")
 			continue
 		}
 
@@ -328,8 +335,9 @@ func (a *Registry) admit(p Provider, job *models.Job) *models.ProviderResult {
 		return Skip(p, models.StatusSkipped, models.CodeNotRequested, "input capability disabled by the options")
 	}
 
-	// the options: a provider none of whose capabilities is wanted
-	wanted := false
+	// Structure controls publication and optional models. The built-in
+	// waveform analyzer runs even when sections are hidden.
+	wanted := p.Name() == models.StructureMath
 	for _, c := range p.Capabilities() {
 		if job.Options.Wants(c) {
 			wanted = true

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"slices"
 	"sync"
 	"time"
 
@@ -78,6 +79,16 @@ func (a *Runner) Run(ctx context.Context, req *Request, plan *Plan, budget *pric
 
 	for _, r := range plan.Refused {
 		results.Put(r)
+	}
+
+	// The duration is authoritative only after probing. Skip before
+	// reservations, health checks, file preparation or remote uploads.
+	if req.Duration() > 600 && plan.Has(models.StructureMath) {
+		for _, p := range plan.Run {
+			if slices.Contains(StructureLocal, p.Provider.Name()) {
+				results.Put(Skip(p.Provider, models.StatusSkipped, models.CodeTooLong, "structure uses the waveform above 600 seconds"))
+			}
+		}
 	}
 
 	// the summary budget is reserved first: it is the report

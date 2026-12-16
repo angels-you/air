@@ -23,3 +23,13 @@ func NewJob(id any, url string) *models.Job {
 		Options: models.DefaultOptions(),
 	}
 }
+
+// NewStructureJob requests only the built-in analysis of Bee waveform peaks.
+// Duration is in seconds. Both the NATS and gRPC clients accept this job.
+func NewStructureJob(id any, duration float64, waveform []byte) *models.Job {
+	j := NewJob(id, "")
+	j.Options = models.Options{Profile: "custom", Providers: []string{models.StructureMath}, Structure: true}
+	j.Technical = &models.Technical{Duration: &duration}
+	j.Waveform = waveform
+	return j
+}

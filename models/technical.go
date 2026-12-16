@@ -3,6 +3,9 @@ package models
 // Technical are the measured characteristics of the file (ffprobe,
 // ffmpeg). They are never changed by an AI model.
 type Technical struct {
+	// Envelope is the transient linear amplitude from the existing R128 pass.
+	Envelope []float64 `json:"-"`
+
 	Duration      *float64 `json:"duration"`       // seconds
 	Size          int64    `json:"size"`           // bytes
 	SHA256        string   `json:"sha256"`         // of the original file

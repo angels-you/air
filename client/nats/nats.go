@@ -201,7 +201,7 @@ func (a *Client) Close() {
 // the stream is not stored again and returns ErrDuplicate (the first one
 // is still processed).
 func (a *Client) Send(ctx context.Context, job *models.Job) error {
-	if job == nil || strings.TrimSpace(job.URL) == "" {
+	if job == nil || (strings.TrimSpace(job.URL) == "" && !job.WaveformOnly()) {
 		return ErrNoURL
 	}
 	if a.nc == nil || a.nc.IsClosed() {

@@ -1,6 +1,7 @@
 package airnats_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -204,5 +205,24 @@ func TestSendDuplicate(t *testing.T) {
 	}
 	if err := c.Send(ctx, job); !errors.Is(err, natsclient.ErrDuplicate) {
 		t.Fatalf("duplicate: %v", err)
+	}
+}
+
+// TestWaveformJob verifies that JetStream receives the original peaks without a URL.
+func TestWaveformJob(t *testing.T) {
+	s := &service{}
+	c := start(t, s, nil)
+	wait := collect(t, c, 1)
+	job := client.NewStructureJob("track", 90.5, []byte{0, 127, 255})
+	if err := c.Send(t.Context(), job); err != nil {
+		t.Fatal(err)
+	}
+	if got := wait()[0]; got.JobID != job.JobID {
+		t.Fatal(got.JobID)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.jobs) != 1 || !s.jobs[0].WaveformOnly() || *s.jobs[0].Technical.Duration != 90.5 || !bytes.Equal(s.jobs[0].Waveform, job.Waveform) {
+		t.Fatalf("jobs: %+v", s.jobs)
 	}
 }

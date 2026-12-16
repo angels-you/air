@@ -270,6 +270,7 @@ func parseSilence(log string, duration float64) *models.Silence {
 
 // frames are the maxima and means of the per frame metadata.
 type frames struct {
+	envelope             []float64
 	momentary, shortTerm *float64
 	phaseSum             float64
 	phaseN               int
@@ -300,6 +301,7 @@ func readFrames(path string) (*frames, error) {
 
 		switch key {
 		case "lavfi.r128.M":
+			out.envelope = append(out.envelope, math.Min(1, math.Pow(10, v/20)))
 			if v > -70 && (out.momentary == nil || v > *out.momentary) {
 				out.momentary = ptr(v)
 			}
@@ -318,6 +320,12 @@ func readFrames(path string) (*frames, error) {
 
 // apply puts the frame values into t.
 func (a *frames) apply(t *models.Technical, stereo bool) {
+	// Momentary loudness uses a 400 ms window. The first three 100 ms
+	// frames contain the meter's startup value, including on loud tracks.
+	if len(a.envelope) >= 4 {
+		t.Envelope = a.envelope[3:]
+	}
+
 	if t.Loudness != nil {
 		t.Loudness.MomentaryMaxLUFS = round1p(a.momentary)
 		t.Loudness.ShortTermMaxLUFS = round1p(a.shortTerm)

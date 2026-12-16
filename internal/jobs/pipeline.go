@@ -145,54 +145,49 @@ func (a *Pipeline) run(ctx context.Context, j *models.Job, raw []byte, attempt i
 		res.Warnings = append(res.Warnings, "options.raw needs options.debug: raw provider answers are published only in the debug block")
 	}
 
-	dir, err := a.folder(j.JobID)
-	if err != nil {
-		return fail(res, models.NewError(models.CodeInternal, "cannot make the job folder", true, err))
-	}
-	defer a.remove(dir, log)
-
-	// download once
-	pr.send("downloading", 3, nil)
-	original, info, err := fetch(ctx, dir)
-	if err != nil {
-		res.Retryable = models.AsError(err).Retryable
-		return fail(res, err)
-	}
-
-	if j.Size > 0 && j.Size != info.Size {
-		res.Warnings = append(res.Warnings, fmt.Sprintf("the job size is %d bytes, the downloaded file has %d", j.Size, info.Size))
-	}
-
-	// the real format, never the extension or the mime of the job
-	pr.send("preparing", 8, nil)
-	probe, err := a.Tools.Probe(ctx, original)
-	if err != nil {
-		return fail(res, models.NewError(models.CodeInvalidAudio, "the file is not readable audio", false, err))
-	}
-
-	if perr := a.limits(probe, j); perr != nil {
-		return fail(res, perr)
-	}
-
-	if a.Metrics != nil {
-		a.Metrics.Audio(probe.Duration)
-	}
-
 	req := &providers.Request{
-		Job:            j,
-		Options:        j.Options,
-		Profile:        plan.Profile,
-		Language:       a.language(j),
-		Probe:          probe,
-		Original:       original,
-		SHA256:         info.SHA256,
-		Size:           info.Size,
-		Dir:            dir,
-		Prep:           &audio.Preparer{Tools: a.Tools, Original: original, Probe: probe, Dir: dir, Context: ctx},
-		Results:        providers.NewResults(),
-		IdempotencyKey: idempotencyKey(j.JobID, info.SHA256),
-		Log:            log,
+		Job: j, Options: j.Options, Profile: plan.Profile, Language: a.language(j),
+		Results: providers.NewResults(), Log: log,
 	}
+	if !plan.WaveformOnly {
+		dir, err := a.folder(j.JobID)
+		if err != nil {
+			return fail(res, models.NewError(models.CodeInternal, "cannot make the job folder", true, err))
+		}
+		defer a.remove(dir, log)
+
+		// download once
+		pr.send("downloading", 3, nil)
+		original, info, err := fetch(ctx, dir)
+		if err != nil {
+			res.Retryable = models.AsError(err).Retryable
+			return fail(res, err)
+		}
+
+		if j.Size > 0 && j.Size != info.Size {
+			res.Warnings = append(res.Warnings, fmt.Sprintf("the job size is %d bytes, the downloaded file has %d", j.Size, info.Size))
+		}
+
+		// the real format, never the extension or the mime of the job
+		pr.send("preparing", 8, nil)
+		probe, err := a.Tools.Probe(ctx, original)
+		if err != nil {
+			return fail(res, models.NewError(models.CodeInvalidAudio, "the file is not readable audio", false, err))
+		}
+
+		if perr := a.limits(probe, j); perr != nil {
+			return fail(res, perr)
+		}
+
+		if a.Metrics != nil {
+			a.Metrics.Audio(probe.Duration)
+		}
+
+		req.Probe, req.Original, req.Dir = probe, original, dir
+		req.SHA256, req.Size = info.SHA256, info.Size
+		req.Prep = &audio.Preparer{Tools: a.Tools, Original: original, Probe: probe, Dir: dir, Context: ctx}
+	}
+	req.IdempotencyKey = idempotencyKey(j.JobID, req.SHA256)
 
 	budget := &pricing.Budget{Limit: a.budget(j)}
 
@@ -265,7 +260,7 @@ func rules(j *models.Job, url bool) error {
 		problems = append(problems, "job_id is required (at most 256 characters)")
 	}
 
-	if url && strings.TrimSpace(j.URL) == "" {
+	if url && strings.TrimSpace(j.URL) == "" && !j.WaveformOnly() {
 		problems = append(problems, "url is required")
 	}
 
@@ -603,12 +598,16 @@ func (a *Pipeline) reportInfo(sr *models.ProviderResult, language string) *model
 
 // status of the job:
 //
-//	failed    no technical analysis (ffmpeg) or nothing useful
+//	failed    missing FFmpeg result, or no sections in a waveform-only job
 //	partial   a planned provider failed or timed out, or the summary of a
 //	          music report is missing
 //	complete  every required stage and every available asked provider ended
 func status(plan *providers.Plan, results *providers.Results) models.Status {
-	if results.Useful(providers.FFmpeg) == nil {
+	required := providers.FFmpeg
+	if plan.WaveformOnly {
+		required = models.StructureMath
+	}
+	if results.Useful(required) == nil {
 		return models.StatusFailed
 	}
 
