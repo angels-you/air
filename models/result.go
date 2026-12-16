@@ -114,6 +114,7 @@ func (a *Result) FirstError() (provider string, err *ProviderError) {
 // ProviderState is the compact state of one provider in the report; the
 // full result is in debug.providers.
 type ProviderState struct {
+	Tags      *Tags          `json:"tags,omitempty"` // Runpod CLAP rankings, distinct from the summary genres
 	Status    Status         `json:"status"`
 	Model     string         `json:"model,omitempty"`
 	ElapsedMS int64          `json:"elapsed_ms"`
@@ -124,7 +125,11 @@ type ProviderState struct {
 
 // State is the compact state of a provider result.
 func (a *ProviderResult) State() *ProviderState {
-	return &ProviderState{Status: a.Status, Model: a.Model, ElapsedMS: a.ElapsedMS, Reused: a.Reused, Warnings: a.Warnings, Error: a.Error}
+	state := &ProviderState{Status: a.Status, Model: a.Model, ElapsedMS: a.ElapsedMS, Reused: a.Reused, Warnings: a.Warnings, Error: a.Error}
+	if (a.Provider == "clap" || a.Provider == RunpodBundle) && a.Kind == KindAPI && a.Status.Useful() && a.Out != nil && !a.Out.Tags.Empty() {
+		state.Tags = a.Out.Tags
+	}
+	return state
 }
 
 // Debug is the diagnostics of a report: the full provider results and the

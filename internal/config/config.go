@@ -25,6 +25,7 @@ import (
 	"github.com/angels-you/air/internal/providers/openai"
 	"github.com/angels-you/air/internal/providers/qwen"
 	"github.com/angels-you/air/internal/providers/reccobeats"
+	"github.com/angels-you/air/internal/runpod"
 )
 
 // Config holds every setting.
@@ -94,6 +95,7 @@ type Config struct {
 	Chromaprint local.ChromaprintConfig `prefix:"CHROMAPRINT_"`
 	Librosa     local.ServiceConfig     `prefix:"LIBROSA_"`
 	Essentia    local.ServiceConfig     `prefix:"ESSENTIA_"`
+	Runpod      runpod.Config           `prefix:"RUNPOD_"`
 	CLAP        local.CLAPConfig        `prefix:"CLAP_"`
 	Demucs      local.ServiceConfig     `prefix:"DEMUCS_"`
 	Whisper     local.WhisperConfig     `prefix:"WHISPER_"`
@@ -251,6 +253,7 @@ func (a *Config) defaults() {
 	}
 	a.Librosa = model(true, "http://air-librosa:8091", "librosa", 300*time.Second)
 	a.Essentia = model(false, "http://air-essentia:8080", "", 300*time.Second)
+	a.Runpod = runpod.Config{Timeout: 300 * time.Second, EstimateUSD: 0.01}
 	a.CLAP = local.CLAPConfig{ServiceConfig: model(false, "http://air-clap:8080", "laion/larger_clap_music_and_speech", 300*time.Second), Checkpoint: "195c3a3e68faebb3e2088b9a79e79b43ddbda76b", SegmentSeconds: 10, SegmentOverlap: 2, Top: 10}
 	a.Demucs = model(false, "http://air-demucs:8080", "htdemucs", 1500*time.Second)
 	a.Whisper = local.WhisperConfig{ServiceConfig: model(false, "http://air-whisper:8080", "base", 1500*time.Second), ComputeType: "int8", VocalsOnly: true, Mode: local.WhisperLanguage, InstrumentalSkip: local.WhisperInstrumentalSkip}
@@ -277,6 +280,7 @@ func (a *Config) defaults() {
 // derive fills the values made of other keys.
 func (a *Config) derive() {
 	a.AppEnv = Env(a.AppEnv)
+	a.CLAP.Device = strings.ToLower(strings.TrimSpace(a.CLAP.Device))
 
 	if a.FFmpeg.Probe == "" {
 		a.FFmpeg.Probe = a.FFprobe
@@ -391,6 +395,14 @@ func (a *Config) Validate() error {
 		errs = append(errs, errors.New("config: CONDENSE_MIN_DURATION, CONDENSE_MAX_SECONDS, CONDENSE_BLOCK_SECONDS and CONDENSE_MIN_KEEP_SECONDS must not be negative, CONDENSE_THRESHOLD must be within 0..1"))
 	}
 
+	if a.CLAP.Enabled && a.CLAP.Device == "runpod" {
+		errs = append(errs, a.Runpod.Check())
+	}
+	if a.Runpod.BundleFull || a.Runpod.BundleEndpoint != "" || a.DefaultProfile == "runpod_bundle" {
+		_, err := a.Runpod.BundleConfig()
+		errs = append(errs, err)
+	}
+
 	errs = append(errs, a.validateDirs()...)
 	errs = append(errs, a.NATS.validate()...)
 	errs = append(errs, a.GRPC.validate(a.HealthPort, a.Port)...)
@@ -439,7 +451,7 @@ func (a *Config) Secrets() []string {
 		a.ReccoBeats.APIKey, a.LastFM.APIKey, a.AudD.APIKey,
 		a.ACRCloud.AccessKey, a.ACRCloud.AccessSecret,
 		a.Cyanite.APIKey, a.Bridge.APIKey, a.MusiMap.APIKey, a.AIMS.APIKey, a.MusicAtlas.APIKey, a.TrackTag.APIKey,
-		a.Pass, a.GRPC.Token,
+		a.Pass, a.GRPC.Token, a.Runpod.API,
 	}
 
 	var out []string

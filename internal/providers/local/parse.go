@@ -56,7 +56,11 @@ func parse(r *models.ProviderResult, resp *Output, provider, sha string, offset 
 
 	// lyrics
 	if l, ok := d["lyrics"].(map[string]any); ok {
-		out.Lyrics = lyrics(l, provider, resp.Model, offset)
+		model := resp.LyricsModel
+		if model == "" {
+			model = resp.Model
+		}
+		out.Lyrics = lyrics(l, provider, model, offset)
 	}
 
 	// embeddings: the provider names the model, AIR the space

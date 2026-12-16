@@ -24,6 +24,8 @@ const (
 // Registry knows every provider of this instance, enabled or not.
 type Registry struct {
 	Profiles *Profiles
+	// BundleFull replaces four individual providers in the server's full plan.
+	BundleFull bool
 	// RawResults is RAW_RESULTS: raw responses may go into a report that asks for them
 	RawResults bool
 
@@ -207,9 +209,20 @@ func (a *Registry) Plan(job *models.Job, defaultProfile string) (*Plan, error) {
 	case prof.FromJob:
 		return nil, fmt.Errorf("%w: profile %s needs options.providers", ErrProfile, name)
 	case prof.All:
-		names = a.Names()
+		names = remove(a.Names(), models.RunpodBundle)
 	default:
 		names = a.Profiles.Expand(name)
+	}
+
+	// Only the server can combine models in full. Explicit provider lists stay independent.
+	if name == models.RunpodBundle {
+		if len(o.Providers) != 0 || len(o.Exclude) != 0 {
+			return nil, fmt.Errorf("%w: runpod_bundle has a fixed provider list", ErrProfile)
+		}
+	} else if slices.Contains(names, models.RunpodBundle) {
+		return nil, fmt.Errorf("%w: runpod_bundle requires its own profile", ErrProfile)
+	} else if name == "full" && prof.All && a.BundleFull && len(o.Providers) == 0 {
+		names = a.combineModels(names, o.Exclude)
 	}
 
 	summary := o.Summary && prof.WantsSummary()
@@ -278,6 +291,20 @@ func (a *Registry) Plan(job *models.Job, defaultProfile string) (*Plan, error) {
 	// report, never a complete technical analysis
 	plan.Summary = slices.Contains(names, OpenAISummary)
 	return plan, nil
+}
+
+// combineModels preserves individual routing if any bundled model is excluded.
+func (a *Registry) combineModels(names, exclude []string) []string {
+	components := []string{"clap", "demucs", "allinone", "whisper"}
+	for _, name := range exclude {
+		if name == models.RunpodBundle || slices.Contains(components, name) {
+			return names
+		}
+	}
+	for _, name := range components {
+		names = remove(names, name)
+	}
+	return append(names, models.RunpodBundle)
 }
 
 // admit is nil when p may run for job, else its refusal.

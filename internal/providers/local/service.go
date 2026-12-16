@@ -13,6 +13,7 @@ import (
 
 	"github.com/angels-you/air/internal/audio"
 	"github.com/angels-you/air/internal/providers"
+	"github.com/angels-you/air/internal/runpod"
 	"github.com/angels-you/air/models"
 )
 
@@ -39,6 +40,7 @@ type ServiceConfig struct {
 // else of Data and all of Features is kept as is for the summary.
 type Output struct {
 	Model        string
+	LyricsModel  string
 	Version      string
 	Partial      bool // some optional part failed, see Warnings
 	ElapsedMS    int64
@@ -59,6 +61,7 @@ type Service struct {
 	spec     audio.Spec
 	after    []string
 	verified bool
+	remote   *runpod.Config
 
 	// skip says the track has nothing for this model, before the
 	// container is asked: a skipped result with this error
@@ -104,7 +107,7 @@ func (a *Service) Info() providers.Info {
 		device = "gpu"
 	}
 
-	return providers.Info{
+	info := providers.Info{
 		Kind:     models.KindLocal,
 		Stage:    providers.StageAnalyze,
 		After:    a.after,
@@ -114,10 +117,31 @@ func (a *Service) Info() providers.Info {
 		Free:     true,
 		Timeout:  a.cfg.Timeout,
 	}
+	if a.remote != nil {
+		info.Kind, info.Device, info.SendsAudio, info.Free = models.KindAPI, "gpu", true, false
+		info.Timeout = a.remote.Timeout
+		if a.name == models.RunpodBundle {
+			// The endpoint owns a queue independent of the local GPU semaphore.
+			info.Device = "runpod"
+		}
+	}
+	return info
+}
+
+// Estimate reserves the configured per-track price for a remote model.
+// The runner bypasses pricing for free local services.
+func (a *Service) Estimate(*providers.Request) (string, *models.Usage) {
+	return a.cfg.Model, &models.Usage{Requests: 1}
 }
 
 // Check validates the service url.
 func (a *Service) Check() error {
+	if a.remote != nil {
+		return a.remote.Check()
+	}
+	if strings.EqualFold(a.cfg.Device, "runpod") {
+		return fmt.Errorf("Runpod transport is not available for %s", a.name)
+	}
 	u, err := url.Parse(a.cfg.URL)
 	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
 		return models.NewError(models.CodeProviderUnavailable, strings.ToUpper(a.name)+"_URL is not an http url", false, nil)
@@ -128,6 +152,9 @@ func (a *Service) Check() error {
 
 // Health asks the container, cached for 30 seconds.
 func (a *Service) Health(ctx context.Context) error {
+	if a.remote != nil {
+		return a.Check()
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
@@ -227,10 +254,13 @@ func (a *Service) Analyze(ctx context.Context, req *providers.Request) (*models.
 	r.Segments = f.Analyzed(windowLabel(f.Spec))
 
 	usage := &models.Usage{AudioSeconds: seconds}
-	if a.Info().Device == "gpu" {
+	if a.remote != nil || a.Info().Device == "gpu" {
 		usage.GPUSeconds = float64(out.ElapsedMS) / 1000
 	} else {
 		usage.CPUSeconds = float64(out.ElapsedMS) / 1000
+	}
+	if a.remote != nil {
+		usage.Requests = 1
 	}
 	r.Usage = usage
 
@@ -256,6 +286,9 @@ func (a *Service) Analyze(ctx context.Context, req *providers.Request) (*models.
 	}
 
 	if source != "" && r.Out.Lyrics != nil {
+		if a.name == models.RunpodBundle {
+			source = "vocals"
+		}
 		r.Out.Lyrics.Source = source
 	}
 

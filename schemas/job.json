@@ -66,6 +66,8 @@
           "type": "string",
           "enum": [
             "",
+            "runpod",
+            "runpod_bundle",
             "technical",
             "local",
             "basic",

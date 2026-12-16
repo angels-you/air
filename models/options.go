@@ -2,10 +2,13 @@ package models
 
 import "encoding/json"
 
+// RunpodBundle names the four-model GPU provider and its standalone profile.
+const RunpodBundle = "runpod_bundle"
+
 // Options of one job. Every flag is true when omitted: a job asks for
 // less, never for what the configuration forbids.
 type Options struct {
-	Profile   string   `json:"profile"`   // technical, local, basic, standard, advanced, full, custom
+	Profile   string   `json:"profile"`   // runpod, runpod_bundle, technical, local, basic, standard, advanced, full, custom
 	Providers []string `json:"providers"` // empty: every allowed provider of the profile
 	Exclude   []string `json:"exclude"`   // removed from this job
 

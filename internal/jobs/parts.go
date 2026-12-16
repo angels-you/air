@@ -43,11 +43,11 @@ var partRules = map[string]partRule{
 		asked: always,
 	},
 
-	// the fast analyzers only (essentia, librosa, ...): the aggregation
-	// takes no tone from a structure model, so the tone never waits for one
+	// Standalone structure analyzers only contribute a grid. The combined
+	// provider can also supply the tempo, so wait for its result.
 	string(models.PartTone): {
 		caps:  []models.Capability{models.CapabilityTempo, models.CapabilityHarmony},
-		not:   providers.StructureLocal,
+		not:   []string{"songformer", "allinone"},
 		asked: always,
 	},
 

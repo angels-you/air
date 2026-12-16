@@ -80,6 +80,10 @@
           "status": {
             "type": "string"
           },
+          "tags": {
+            "description": "Optional CLAP rankings as in result.json",
+            "type": "object"
+          },
           "model": {
             "type": "string"
           },

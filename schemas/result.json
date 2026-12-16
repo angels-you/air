@@ -215,6 +215,22 @@
               "unavailable"
             ]
           },
+          "tags": {
+            "description": "Ranked labels from CLAP. Scores are cosine similarities within each dictionary.",
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["label", "score"],
+                "properties": {
+                  "label": {"type": "string"},
+                  "score": {"type": ["number", "null"]},
+                  "score_type": {"type": "string"}
+                }
+              }
+            }
+          },
           "model": {
             "type": "string"
           },

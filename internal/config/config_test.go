@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -15,7 +16,7 @@ func clean(t *testing.T, env map[string]string) {
 	t.Helper()
 	for _, kv := range os.Environ() {
 		k, _, _ := strings.Cut(kv, "=")
-		for _, p := range []string{"NATS_", "OPENAI_", "APP_", "REPORT_", "CLAP_", "WHISPER_", "CONDENSE_", "ALLOWED_", "ALLOW_", "TEMP_", "NO_TRAINING", "PORT", "PASS", "WEB_", "HEALTH_", "GRPC_"} {
+		for _, p := range []string{"NATS_", "OPENAI_", "APP_", "REPORT_", "RUNPOD_", "CLAP_", "WHISPER_", "CONDENSE_", "ALLOWED_", "ALLOW_", "TEMP_", "NO_TRAINING", "PORT", "PASS", "WEB_", "HEALTH_", "GRPC_"} {
 			if strings.HasPrefix(k, p) {
 				t.Setenv(k, "")
 				os.Unsetenv(k)
@@ -236,5 +237,69 @@ func TestGRPCBadValues(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%v: %v, want %q", tc.env, err, tc.want)
 		}
+	}
+}
+
+// TestBundleConfig checks explicit enablement and separate worker IDs.
+func TestBundleConfig(t *testing.T) {
+	clean(t, map[string]string{"APP_ENV": "test", "RUNPOD_BUNDLE_FULL": "true", "RUNPOD_ENABLED": "true", "RUNPOD_API": "test"})
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "RUNPOD_BUNDLE_ENDPOINT") {
+		t.Fatal("full bundle must require its endpoint", err)
+	}
+	t.Setenv("RUNPOD_BUNDLE_ENDPOINT", "four")
+	if cfg, err := Load(); err != nil || !cfg.Runpod.BundleFull {
+		t.Fatal("full bundle configuration", err)
+	}
+	clean(t, map[string]string{"APP_ENV": "test", "REPORT_DEFAULT_PROFILE": "runpod_bundle", "RUNPOD_ENABLED": "true", "RUNPOD_API": "test", "RUNPOD_ENDPOINT": "abc"})
+	if _, err := Load(); err == nil {
+		t.Fatal("missing bundle endpoint accepted")
+	}
+	t.Setenv("RUNPOD_BUNDLE_ENDPOINT", "abc")
+	if _, err := Load(); err == nil {
+		t.Fatal("shared CLAP endpoint accepted")
+	}
+	t.Setenv("RUNPOD_BUNDLE_ENDPOINT", "separate")
+	t.Setenv("RUNPOD_BUNDLE_WAIT", "5s")
+	c, err := Load()
+	if err != nil || c.Runpod.BundleWait != 5*time.Second || c.Runpod.BundleEndpoint != "separate" {
+		t.Fatal("bundle settings", err)
+	}
+	t.Setenv("RUNPOD_BUNDLE_WAIT", "-1s")
+	if _, err = Load(); err == nil {
+		t.Fatal("negative wait accepted")
+	}
+}
+
+// TestRunpod checks explicit opt-in, file secrets and URL rejection.
+func TestRunpod(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "key")
+	if err := os.WriteFile(path, []byte("worker-key\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	clean(t, map[string]string{
+		"APP_ENV": "test", "CLAP_ENABLED": "true", "CLAP_DEVICE": "Runpod",
+		"RUNPOD_API_FILE": path, "RUNPOD_ENDPOINT": "abc", "RUNPOD_TIMEOUT": "2m",
+		"RUNPOD_ESTIMATE_USD": "0.006",
+	})
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "RUNPOD_ENABLED") {
+		t.Fatal("missing opt-in accepted", err)
+	}
+	t.Setenv("RUNPOD_ENABLED", "true")
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.CLAP.Device != "runpod" || c.Runpod.Timeout != 2*time.Minute || c.Runpod.EstimateUSD != 0.006 || c.Runpod.API != "worker-key" || !slices.Contains(c.Secrets(), c.Runpod.API) {
+		t.Fatal("Runpod configuration or redaction missing")
+	}
+	for _, id := range []string{"", "https://example.org", "abc.test", "abc/path", "abc@host"} {
+		t.Setenv("RUNPOD_ENDPOINT", id)
+		if _, err := Load(); err == nil || !strings.Contains(err.Error(), "RUNPOD_ENDPOINT") {
+			t.Fatal("invalid endpoint accepted", id, err)
+		}
+	}
+	t.Setenv("CLAP_DEVICE", "cpu")
+	if _, err := Load(); err != nil {
+		t.Fatal("local CLAP requires Runpod", err)
 	}
 }

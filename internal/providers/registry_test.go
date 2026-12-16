@@ -2,6 +2,7 @@ package providers
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/angels-you/air/internal/schema"
 	"github.com/angels-you/air/models"
 )
 
@@ -68,9 +70,23 @@ func refused(p *Plan, name string) *models.ProviderResult {
 	return nil
 }
 
+// TestLoadShippedProfiles checks explicit profile selection on the wire too.
 func TestLoadShippedProfiles(t *testing.T) {
 	p := profiles(t)
-	for _, name := range []string{"technical", "local", "basic", "standard", "advanced", "full", "custom"} {
+	wire, err := schema.Load(filepath.Join("..", "..", "schemas", "job.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"runpod", "runpod_bundle", "technical", "local", "basic", "standard", "advanced", "full", "custom"} {
+		j := job(nil)
+		j.Options.Profile = name
+		raw, err := json.Marshal(j)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = wire.ValidateJSON(raw); err != nil {
+			t.Errorf("profile %s rejected by job schema: %v", name, err)
+		}
 		if _, ok := p.Get(name); !ok {
 			t.Errorf("profile %s missing", name)
 		}
@@ -88,6 +104,70 @@ func TestLoadShippedProfiles(t *testing.T) {
 	}
 	if prof, _ := p.Get("technical"); prof.WantsSummary() {
 		t.Error("technical wants no summary")
+	}
+}
+
+// TestBundlePlan checks isolation when the server has not opted into combined analysis.
+func TestBundlePlan(t *testing.T) {
+	r := registry(t)
+	r.Register(&fake{name: models.RunpodBundle, caps: []models.Capability{models.CapabilityTempo}})
+	j := job(nil)
+	j.Options.Profile = "full"
+	plan, err := r.Plan(j, "")
+	if err != nil || plan.Has(models.RunpodBundle) {
+		t.Fatal("implicit remote provider", err)
+	}
+	j.Options.Providers = []string{models.RunpodBundle, "clap"}
+	if _, err = r.Plan(j, ""); !errors.Is(err, ErrProfile) {
+		t.Fatal("allowed duplicate models")
+	}
+	j.Options.Profile = models.RunpodBundle
+	if _, err = r.Plan(j, ""); !errors.Is(err, ErrProfile) {
+		t.Fatal("allowed bundle override")
+	}
+	j.Options.Providers = nil
+	plan, err = r.Plan(j, "")
+	if err != nil || plan.Summary || !slices.Equal(plan.Names(), []string{"ffmpeg", models.RunpodBundle}) {
+		t.Fatal("unexpected bundle plan", err)
+	}
+}
+
+// TestFullBundle checks defaults, explicit full, recognition, exclusions and overrides.
+func TestFullBundle(t *testing.T) {
+	r := registry(t)
+	r.BundleFull = true
+	r.Register(&fake{name: "audd", caps: []models.Capability{models.CapabilityRecognition}})
+	r.Register(&fake{name: "allinone", caps: []models.Capability{models.CapabilityStructure}})
+	r.Register(&fake{name: models.RunpodBundle, caps: []models.Capability{models.CapabilityTempo}})
+	j := job(nil)
+	for _, profile := range []string{"", "full"} {
+		j.Options.Profile = profile
+		p, err := r.Plan(j, "full")
+		if err != nil || !p.Summary || !p.Has(models.RunpodBundle) || !p.Has("audd") || !p.Has("chromaprint") || !p.Has(OpenAISummary) || !p.Has("openai_audio") {
+			t.Fatal("incomplete full plan", err)
+		}
+		for _, name := range []string{"clap", "demucs", "allinone", "whisper"} {
+			if p.Has(name) {
+				t.Fatal("duplicate model", name)
+			}
+		}
+	}
+	for _, name := range []string{"clap", "demucs", "allinone", "whisper", models.RunpodBundle} {
+		j.Options.Exclude = []string{name}
+		p, err := r.Plan(j, "full")
+		if err != nil || p.Has(models.RunpodBundle) || p.Has(name) || !p.Has("audd") {
+			t.Fatal("ignored exclusion", name, err)
+		}
+	}
+	j.Options.Exclude = []string{"audd"}
+	p, err := r.Plan(j, "full")
+	if err != nil || !p.Has(models.RunpodBundle) || p.Has("audd") {
+		t.Fatal("unrelated exclusion", err)
+	}
+	j.Options.Providers = []string{"clap"}
+	p, err = r.Plan(j, "full")
+	if err != nil || !p.Has("clap") || p.Has(models.RunpodBundle) {
+		t.Fatal("provider list overridden", err)
 	}
 }
 

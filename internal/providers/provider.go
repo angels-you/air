@@ -188,11 +188,11 @@ func (a *Results) Useful(name string) *models.ProviderResult {
 }
 
 // StructureProviders find the sections of a track, the preferred first.
-var StructureProviders = []string{"songformer", "allinone", "cyanite"}
+var StructureProviders = []string{"songformer", "allinone", models.RunpodBundle, "cyanite"}
 
 // StructureLocal are the structure providers of the analyze stage: what a
 // provider that cuts its clip from the chorus names in Info.AfterAny.
-var StructureLocal = []string{"songformer", "allinone"}
+var StructureLocal = []string{"songformer", "allinone", models.RunpodBundle}
 
 // Sections are the sections of the track from the first structure
 // provider that has them; nil when none is known yet.

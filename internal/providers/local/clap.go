@@ -11,6 +11,7 @@ import (
 
 	"github.com/angels-you/air/internal/audio"
 	"github.com/angels-you/air/internal/providers"
+	"github.com/angels-you/air/internal/runpod"
 	"github.com/angels-you/air/models"
 	clap "github.com/angels-you/air/services/clap/client"
 )
@@ -18,97 +19,103 @@ import (
 // CLAPConfig are the CLAP_* keys.
 type CLAPConfig struct {
 	ServiceConfig
-	Checkpoint     string  `env:"CHECKPOINT"`      // expected revision of the model of the service, empty: any
-	SegmentSeconds float64 `env:"SEGMENT_SECONDS"` // window, the model sees at most 10 seconds
-	SegmentOverlap float64 `env:"SEGMENT_OVERLAP"`
-	ReturnSegments bool    `env:"RETURN_SEGMENTS"` // the vector of every window too
-	PromptsDir     string  `env:"PROMPTS_DIR"`     // zero-shot dictionaries, empty: PROMPTS_DIR
-	Top            int     `env:"TOP"`             // labels kept per dictionary, 0: 10
+	Runpod         runpod.Config `env:"-"`
+	Checkpoint     string        `env:"CHECKPOINT"`      // expected revision of the model of the service, empty: any
+	SegmentSeconds float64       `env:"SEGMENT_SECONDS"` // window, the model sees at most 10 seconds
+	SegmentOverlap float64       `env:"SEGMENT_OVERLAP"`
+	ReturnSegments bool          `env:"RETURN_SEGMENTS"` // the vector of every window too
+	PromptsDir     string        `env:"PROMPTS_DIR"`     // zero-shot dictionaries, empty: PROMPTS_DIR
+	Top            int           `env:"TOP"`             // labels kept per dictionary, 0: 10
 }
 
 // clapDictionaries are the zero-shot dictionaries of prompts/ and the
 // Output.Data keys of their tags.
 var clapDictionaries = []string{"genres", "moods", "instruments", "vocals", "activities", "eras"}
 
-// NewCLAP is the clap service (services/clap): a track embedding mean
-// pooled over windows, optional window embeddings and zero-shot tags.
-// The service embeds the label prompts once and keeps them in memory, so
-// sending the dictionaries with every track costs nothing after the first.
-// It reads the condensed version of the track when there is one, unless
-// CLAP_RETURN_SEGMENTS is set: the vector of a window belongs to its
-// place in the track, so the windows are those of the whole track.
+type clapAdapter struct {
+	cfg      CLAPConfig
+	once     sync.Once
+	dicts    map[string][]clap.Label
+	missing  []string
+	remote   *runpod.Client
+	setupErr error
+}
+
+// NewCLAP selects the local or Runpod transport, preserving the same output.
 func NewCLAP(cfg CLAPConfig) *Service {
-	var (
-		once    sync.Once
-		dicts   map[string][]clap.Label
-		missing []string
-	)
+	return (&clapAdapter{cfg: cfg}).service(nil)
+}
 
-	// client of the service; a bad url is reported by Check and ping
-	client := func() (*clap.Client, error) {
-		return clap.New(cfg.URL, cfg.APIKey, &http.Client{})
-	}
-
+// service builds the adapter with the default or a supplied GPU transport.
+func (a *clapAdapter) service(transport http.RoundTripper) *Service {
+	cfg := a.cfg
 	s := &Service{
 		name: "clap", cfg: cfg.ServiceConfig, verified: true,
 		caps: []models.Capability{models.CapabilityGenre, models.CapabilityMood, models.CapabilityInstruments, models.CapabilityVocals, models.CapabilityAudioEmbedding},
-		spec: audio.WAV48Mono,
-		ping: func(ctx context.Context) error {
-			c, err := client()
-			if err != nil {
-				return err
-			}
-
-			return c.Health(ctx)
-		},
-		run: func(ctx context.Context, req *providers.Request, f *audio.File) (*Output, error) {
-			c, err := client()
-			if err != nil {
-				return nil, Failure(0, "", err.Error())
-			}
-
-			// the dictionaries are read once per process
-			once.Do(func() {
-				dicts, missing = clap.LoadDictionaries(clapPrompts(cfg), clapDictionaries...)
-			})
-
-			overlap := cfg.SegmentOverlap
-			o := clap.Options{
-				SegmentSeconds:  cfg.SegmentSeconds,
-				SegmentOverlap:  &overlap,
-				IncludeSegments: cfg.ReturnSegments && req.Options.AudioEmbeddings,
-				Top:             cfg.Top,
-				Dictionaries:    dicts,
-			}
-
-			r, err := c.AnalyzeFile(ctx, f.Path, o)
-			if err != nil {
-				return nil, clapFailure(err)
-			}
-
-			out := clapOutput(r, req.Options.AudioEmbeddings)
-
-			for _, name := range missing {
-				out.Partial = true
-				out.Warnings = append(out.Warnings, "zero-shot dictionary "+name+".json not found: no "+name)
-			}
-
-			if cfg.Model != "" && cfg.Model != r.Model {
-				out.Warnings = append(out.Warnings, fmt.Sprintf("the service runs %s, CLAP_MODEL is %s", r.Model, cfg.Model))
-			}
-			if cfg.Checkpoint != "" && cfg.Checkpoint != r.Revision {
-				out.Warnings = append(out.Warnings, fmt.Sprintf("the service runs revision %s, CLAP_CHECKPOINT is %s", r.Revision, cfg.Checkpoint))
-			}
-
-			return out, nil
-		},
+		spec: audio.WAV48Mono, ping: a.ping, run: a.analyze,
 	}
-
+	if cfg.Device == "runpod" {
+		// Use a metadata-free full-length file that fits the HTTP request.
+		s.spec = audio.Spec{Codec: "mp3", Bitrate: 128, SampleRate: 48000, Channels: 1}
+		s.remote = &a.cfg.Runpod
+		a.remote, a.setupErr = runpod.New(cfg.Runpod, transport)
+	}
 	if !cfg.ReturnSegments {
 		s.after, s.input = []string{providers.Condense}, condensed
 	}
-
 	return s
+}
+
+// ping checks a local container. Remote checks must not wake a GPU.
+func (a *clapAdapter) ping(ctx context.Context) error {
+	c, err := clap.New(a.cfg.URL, a.cfg.APIKey, &http.Client{})
+	if err != nil {
+		return err
+	}
+	return c.Health(ctx)
+}
+
+// load reads the prompt dictionaries once per service.
+func (a *clapAdapter) load() {
+	a.dicts, a.missing = clap.LoadDictionaries(clapPrompts(a.cfg), clapDictionaries...)
+}
+
+// analyze uses the same windowing, tag dictionaries and result parser on both transports.
+func (a *clapAdapter) analyze(ctx context.Context, req *providers.Request, f *audio.File) (*Output, error) {
+	a.once.Do(a.load)
+	cfg := a.cfg
+	o := clap.Options{SegmentSeconds: cfg.SegmentSeconds, SegmentOverlap: &cfg.SegmentOverlap, IncludeSegments: cfg.ReturnSegments && req.Options.AudioEmbeddings, Top: cfg.Top, Dictionaries: a.dicts}
+	r, err := a.send(ctx, f.Path, o)
+	if err != nil {
+		return nil, clapFailure(err)
+	}
+	out := clapOutput(r, req.Options.AudioEmbeddings)
+	for _, name := range a.missing {
+		out.Partial = true
+		out.Warnings = append(out.Warnings, "zero-shot dictionary "+name+".json not found: no "+name)
+	}
+	if cfg.Model != "" && cfg.Model != r.Model {
+		out.Warnings = append(out.Warnings, fmt.Sprintf("the service runs %s, CLAP_MODEL is %s", r.Model, cfg.Model))
+	}
+	if cfg.Checkpoint != "" && cfg.Checkpoint != r.Revision {
+		out.Warnings = append(out.Warnings, fmt.Sprintf("the service runs revision %s, CLAP_CHECKPOINT is %s", r.Revision, cfg.Checkpoint))
+	}
+	return out, nil
+}
+
+// send never falls back to a local URL when the Runpod configuration is incomplete.
+func (a *clapAdapter) send(ctx context.Context, path string, opt clap.Options) (*clap.Result, error) {
+	if a.cfg.Device == "runpod" {
+		if a.setupErr != nil {
+			return nil, a.setupErr
+		}
+		return a.remote.AnalyzeFile(ctx, path, opt, a.cfg.Model, a.cfg.Checkpoint)
+	}
+	c, err := clap.New(a.cfg.URL, a.cfg.APIKey, &http.Client{})
+	if err != nil {
+		return nil, err
+	}
+	return c.AnalyzeFile(ctx, path, opt)
 }
 
 // clapPrompts is the folder of the zero-shot dictionaries.

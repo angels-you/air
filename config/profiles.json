@@ -1,6 +1,16 @@
 {
   "default": "standard",
   "profiles": {
+    "runpod_bundle": {
+      "description": "Explicit opt-in to CLAP, HTDemucs, All-In-One and Whisper in one remote request.",
+      "providers": ["ffmpeg", "runpod_bundle"],
+      "summary": false
+    },
+    "runpod": {
+      "description": "FFmpeg and CLAP only. Set CLAP_DEVICE=runpod to run CLAP remotely.",
+      "providers": ["ffmpeg", "clap"],
+      "summary": false
+    },
     "technical": {
       "description": "Measurements only: FFmpeg/FFprobe, Chromaprint, Librosa. No OpenAI Summary.",
       "providers": ["ffmpeg", "chromaprint", "librosa"],
@@ -25,7 +35,7 @@
       "providers": ["demucs", "allinone", "songformer", "gemini", "cyanite", "lastfm", "musicatlas", "aims"]
     },
     "full": {
-      "description": "Every enabled and allowed provider, within the budget.",
+      "description": "Every enabled and allowed provider within budget. RUNPOD_BUNDLE_FULL combines CLAP, Demucs, All-In-One and Whisper in one request.",
       "all": true
     },
     "custom": {

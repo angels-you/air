@@ -21,10 +21,10 @@ import (
 var (
 	tempoOrder     = []string{"essentia", "librosa", "cyanite", "reccobeats"}
 	keyOrder       = []string{"essentia", "cyanite", "librosa"}
-	beatsOrder     = []string{"allinone", "librosa"}
-	structureOrder = []string{"songformer", "allinone", "cyanite"}
+	beatsOrder     = []string{"allinone", models.RunpodBundle, "librosa"}
+	structureOrder = []string{"songformer", "allinone", models.RunpodBundle, "cyanite"}
 	featuresOrder  = []string{"reccobeats", "cyanite", "essentia"}
-	lyricsOrder    = []string{"whisper", "openai_transcribe", "gemini"}
+	lyricsOrder    = []string{"whisper", models.RunpodBundle, "openai_transcribe", "gemini"}
 )
 
 // gridProviders analyze the structure of the track, slowly. The tone of
@@ -454,6 +454,9 @@ func (a *builder) spectral(m *models.Music) {
 func (a *builder) stems(m *models.Music) {
 	r := a.useful("demucs")
 	if r == nil {
+		r = a.useful(models.RunpodBundle)
+	}
+	if r == nil {
 		return
 	}
 
@@ -464,7 +467,7 @@ func (a *builder) stems(m *models.Music) {
 		}
 	}
 
-	a.prov("music.stems", "demucs", "source_separation")
+	a.prov("music.stems", r.Provider, "source_separation")
 }
 
 // LyricsText selects the same transcription used by the final report.

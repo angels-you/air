@@ -52,8 +52,10 @@ import (
 	"github.com/angels-you/air/internal/providers/openai"
 	"github.com/angels-you/air/internal/providers/qwen"
 	"github.com/angels-you/air/internal/providers/reccobeats"
+	"github.com/angels-you/air/internal/runpod"
 	"github.com/angels-you/air/internal/schema"
 	"github.com/angels-you/air/internal/web"
+	"github.com/angels-you/air/models"
 )
 
 func main() {
@@ -173,12 +175,24 @@ func (a *app) build() error {
 		return err
 	}
 
+	// The optional flat reservation is a budget estimate, never the Runpod bill.
+	if cfg.CLAP.Enabled && cfg.CLAP.Device == "runpod" && cfg.Runpod.EstimateUSD > 0 {
+		if entry, _ := prices.Find("clap", cfg.CLAP.Model); entry == nil {
+			prices.Prices = append(prices.Prices, pricing.Price{Provider: "clap", Model: "*", PerTrack: &cfg.Runpod.EstimateUSD})
+		}
+	}
+	if cfg.Runpod.BundleEndpoint != "" && cfg.Runpod.EstimateUSD > 0 {
+		if entry, _ := prices.Find(models.RunpodBundle, runpod.BundleVersion); entry == nil {
+			prices.Prices = append(prices.Prices, pricing.Price{Provider: models.RunpodBundle, Model: "*", PerTrack: &cfg.Runpod.EstimateUSD})
+		}
+	}
 	a.profiles = profiles
 	if _, ok := profiles.Get(cfg.DefaultProfile); !ok {
 		return fmt.Errorf("REPORT_DEFAULT_PROFILE %q is not in profiles.json", cfg.DefaultProfile)
 	}
 
 	a.registry = &providers.Registry{
+		BundleFull: cfg.Runpod.BundleFull,
 		Profiles:   profiles,
 		RawResults: cfg.RawResults,
 	}
@@ -304,10 +318,12 @@ func (a *app) register() error {
 	r.Register(local.NewWhisper(cfg.Whisper))
 	// the zero-shot dictionaries of clap are the prompts of AIR
 	clap := cfg.CLAP
+	clap.Runpod = cfg.Runpod
 	if clap.PromptsDir == "" {
 		clap.PromptsDir = cfg.PromptsDir
 	}
 	r.Register(local.NewCLAP(clap))
+	r.Register(local.NewBundle(clap))
 	r.Register(local.NewAllInOne(cfg.AllInOne))
 	r.Register(local.NewSongFormer(cfg.SongFormer))
 	r.Register(local.NewEssentia(cfg.Essentia))

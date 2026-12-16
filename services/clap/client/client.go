@@ -47,6 +47,7 @@ func New(base, key string, hc *http.Client) (*Client, error) {
 
 // Info of the loaded model.
 type Info struct {
+	Bundle         string  `json:"bundle,omitempty"`
 	ServiceVersion string  `json:"service_version"`
 	Model          string  `json:"model"`
 	Revision       string  `json:"revision"`
@@ -244,44 +245,11 @@ func (a *Client) EmbedText(ctx context.Context, texts []string) (*TextResult, er
 // embedding, the windows and the ranked labels of every dictionary of o.
 // The body is not replayable: the caller retries with a new reader.
 func (a *Client) Analyze(ctx context.Context, r io.Reader, size int64, name string, o Options) (*Result, error) {
-	if r == nil || size <= 0 {
-		return nil, errors.New("clap: no audio")
-	}
-
-	options, err := json.Marshal(o)
-	if err != nil {
-		return nil, err
-	}
-
-	// the multipart body around the file, so the length is known upfront
-	var head bytes.Buffer
-	w := multipart.NewWriter(&head)
-	err = w.WriteField("options", string(options))
-	if err != nil {
-		return nil, err
-	}
-
-	_, err = w.CreateFormFile("audio", filepath.Base(name))
-	if err != nil {
-		return nil, err
-	}
-
-	tail := "\r\n--" + w.Boundary() + "--\r\n"
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, a.base+"/v1/analyze", io.MultiReader(&head, io.LimitReader(r, size), strings.NewReader(tail)))
-	if err != nil {
-		return nil, err
-	}
-	req.ContentLength = int64(head.Len()) + size + int64(len(tail))
-	req.Header.Set("Content-Type", w.FormDataContentType())
-
 	var v Result
-	err = a.do(req, &v)
-	if err != nil {
+	if err := a.AnalyzeInto(ctx, r, size, name, o, &v); err != nil {
 		return nil, err
 	}
-
-	err = Valid(v.Embedding, v.Dimensions)
+	err := Valid(v.Embedding, v.Dimensions)
 	if err != nil {
 		return nil, err
 	}
@@ -298,6 +266,43 @@ func (a *Client) Analyze(ctx context.Context, r io.Reader, size int64, name stri
 	}
 
 	return &v, nil
+}
+
+// AnalyzeInto sends the same multipart request to a worker with a custom response envelope.
+// The caller validates the decoded result, including any returned vectors.
+func (a *Client) AnalyzeInto(ctx context.Context, r io.Reader, size int64, name string, o Options, out any) error {
+	if r == nil || size <= 0 {
+		return errors.New("clap: no audio")
+	}
+
+	options, err := json.Marshal(o)
+	if err != nil {
+		return err
+	}
+
+	// the multipart body around the file, so the length is known upfront
+	var head bytes.Buffer
+	w := multipart.NewWriter(&head)
+	err = w.WriteField("options", string(options))
+	if err != nil {
+		return err
+	}
+
+	_, err = w.CreateFormFile("audio", filepath.Base(name))
+	if err != nil {
+		return err
+	}
+
+	tail := "\r\n--" + w.Boundary() + "--\r\n"
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, a.base+"/v1/analyze", io.MultiReader(&head, io.LimitReader(r, size), strings.NewReader(tail)))
+	if err != nil {
+		return err
+	}
+	req.ContentLength = int64(head.Len()) + size + int64(len(tail))
+	req.Header.Set("Content-Type", w.FormDataContentType())
+
+	return a.do(req, out)
 }
 
 // AnalyzeFile is Analyze of a local file.
