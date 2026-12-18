@@ -1,0 +1,40 @@
+{
+  "name": "air-clap-mvp",
+  "type": "LOAD_BALANCER",
+  "image": "angelsyou/air-clap:runpod-2.0.0-gpu",
+  "gpu": {
+    "pools": [
+      "AMPERE_24"
+    ],
+    "count": 1,
+    "minCudaVersion": "12.8"
+  },
+  "workers": {
+    "min": 0,
+    "max": 1,
+    "idleTimeout": 5,
+    "initTimeout": 90
+  },
+  "scaling": {
+    "type": "REQUEST_COUNT",
+    "requestCount": 1
+  },
+  "flashboot": "OFF",
+  "disk": 20,
+  "timeout": 300000,
+  "ports": [
+    "8080/http"
+  ],
+  "env": {
+    "PORT": "8080",
+    "PORT_HEALTH": "8080",
+    "HEALTH_CHECK_PATH": "/ping",
+    "CLAP_DEVICE": "cuda",
+    "CUDA_CACHE_PATH": "/tmp/nv"
+  },
+  "cmd": [
+    "python",
+    "-c",
+    "import sys,uvicorn; sys.path.insert(0,'/app'); import app; app.app.add_api_route('/ping',app.health); uvicorn.run(app.app,host='0.0.0.0',port=8080)"
+  ]
+}

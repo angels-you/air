@@ -38,7 +38,7 @@ NATS_RESULT_VECTORS=ai.air.result.vectors
 NATS_RESULT_COMPLETE=ai.air.result.complete
 
 # --- the report ------------------------------------------------------------------
-# technical, local, basic, standard, advanced, full (every provider that is on)
+# runpod, technical, local, basic, standard, advanced, full (every provider that is on)
 PROFILE=full
 # true: a paid provider without a price in the image (config/pricing.json) is skipped
 STRICT_BUDGET=false
@@ -105,6 +105,10 @@ TRACKTAG_KEY=
 # mert, muq, musicnn, panns, whisper and the audio models of OpenAI, Gemini and
 # Qwen hear about half of it (about 1 GB while working, no weights).
 MODELS="librosa clap demucs whisper essentia allinone musicnn mert muq panns basicpitch condense"
+# Optional CLAP on Runpod. Keep clap in MODELS, set the endpoint ID below
+# and mount a server-side file containing only the key, readable by UID 10001.
+# For the MVP choose PROFILE=runpod and MODELS="clap".
+RUNPOD_ENDPOINT=
 # the address their ports (20000 ...) are published on; 0.0.0.0 opens them to the network
 BIND=127.0.0.1
 
@@ -158,6 +162,15 @@ for n in $ALL; do
     *) SERVICES="$SERVICES -e ${key}_ENABLED=false"; continue ;;
   esac
 
+  if [ "$n" = clap ] && [ -n "$RUNPOD_ENDPOINT" ]; then
+    case "$RUNPOD_ENDPOINT" in *[!a-z0-9-]*) echo "invalid RUNPOD_ENDPOINT" >&2; exit 1;; esac
+    if [ "$PROFILE" = runpod ]; then
+      STRICT_BUDGET=true
+      SERVICES="$SERVICES -e REPORT_MAX_COST=0.01"
+    fi
+    SERVICES="$SERVICES -e CLAP_ENABLED=true -e CLAP_DEVICE=runpod -e RUNPOD_ENABLED=true -e RUNPOD_ENDPOINT=$RUNPOD_ENDPOINT -e RUNPOD_API_FILE=/run/secrets/runpod --mount type=bind,src=/etc/air/runpod.key,dst=/run/secrets/runpod,readonly"
+    continue
+  fi
   # shellcheck disable=SC2046
   set -- $(model "$n")
   port=$1 inner=$2 memory=$3

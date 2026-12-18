@@ -1,0 +1,55 @@
+{
+  "name": "air-four-spectra-l4",
+  "type": "LOAD_BALANCER",
+  "image": "angelsyou/air-clap:runpod-four-test-2",
+  "gpu": {
+    "pools": [
+      "AMPERE_24"
+    ],
+    "count": 1,
+    "minCudaVersion": "12.8",
+    "excludedTypes": [
+      "NVIDIA RTX A5000",
+      "NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 1g.24gb",
+      "NVIDIA GeForce RTX 3090"
+    ]
+  },
+  "workers": {
+    "min": 0,
+    "max": 1,
+    "idleTimeout": 8,
+    "initTimeout": 180
+  },
+  "scaling": {
+    "type": "REQUEST_COUNT",
+    "requestCount": 1
+  },
+  "flashboot": "OFF",
+  "disk": 25,
+  "timeout": 300000,
+  "ports": [
+    "8080/http"
+  ],
+  "env": {
+    "PORT": "8080",
+    "PORT_HEALTH": "8080",
+    "HEALTH_CHECK_PATH": "/ping",
+    "CLAP_DEVICE": "cuda",
+    "CUDA_CACHE_PATH": "/tmp/nv"
+  },
+  "dataCenterIds": [],
+  "cmd": [
+    "python",
+    "-u",
+    "-m",
+    "uvicorn",
+    "worker:app",
+    "--app-dir",
+    "/app",
+    "--host",
+    "0.0.0.0",
+    "--port",
+    "8080",
+    "--no-access-log"
+  ]
+}

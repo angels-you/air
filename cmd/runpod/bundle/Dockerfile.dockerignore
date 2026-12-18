@@ -1,0 +1,7 @@
+**
+!cmd/runpod/bundle/worker.py
+!cmd/runpod/bundle/spectra.py
+!services/allinone/app/main.py
+!services/whisper/app/__init__.py
+!services/whisper/app/guard.py
+!services/whisper/app/main.py

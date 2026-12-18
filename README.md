@@ -451,6 +451,8 @@ Unknown values are `null`, never `0`. The full shape is in [schemas/result.json]
 - `OPENAI_LYRICS_ENABLED` defaults to true under `OPENAI_ENABLED`. Use `options.exclude` to skip `openai_lyrics` per job. With an explicit provider list, include both a transcription source and `openai_lyrics`. The lookup has separate usage and cost and uses the `openai_summary` price for the same model unless it has its own price entry.
 
 
+**Runpod CLAP.** With `CLAP_DEVICE=runpod`, `providers.clap.tags` holds the model’s ranked labels even when summary is off. Compare cosine similarities only within a dictionary. The API receives the rankings in the complete part. The summary keeps its own genre reference and mood fields.
+
 **Genres.** `summary.genres` names only genres of the reference [prompts/refgenres.txt](prompts/refgenres.txt). The model translates every genre and style the providers found into the keys of the reference; a label that is not in it cannot be returned, because the keys are an enum of the response schema.
 
 ```json
@@ -477,12 +479,14 @@ Profiles are defined in [config/profiles.json](config/profiles.json), not in cod
 
 | Profile | Providers |
 |---|---|
+| `runpod` | FFmpeg and CLAP only. [Runpod setup and Music Angels integration](docs/runpod/plan.md). |
+| `runpod_bundle` | FFmpeg and [one GPU upload for CLAP, Demucs, All-In-One and Whisper](docs/runpod/bundle.md). Opt-in for evaluation. No summary or provider overrides. |
 | `technical` | ffmpeg, chromaprint, librosa. No summary. |
 | `local` | Every local model plus OpenAI lyrics lookup, summary and embeddings |
 | `basic` | ffmpeg, librosa, chromaprint, OpenAI summary and embeddings |
 | `standard` | basic + CLAP, OpenAI audio, Whisper, OpenAI lyrics lookup, ReccoBeats, MusicBrainz, and Condense for the three that listen |
 | `advanced` | standard + Demucs, All-In-One, Gemini, Cyanite, Last.fm, MusicAtlas, AIMS |
-| `full` | Every enabled and allowed provider |
+| `full` | Every enabled and allowed provider. With `RUNPOD_BUNDLE_FULL=true`, one GPU request replaces individual CLAP, Demucs, All-In-One and Whisper calls. |
 | `custom` | `options.providers` of the job |
 
 A profile names candidates. A provider of the profile still runs only when it is enabled, configured and within the budget; the order of these checks is in [PROVIDERS.md](PROVIDERS.md). `REPORT_DEFAULT_PROFILE` (`standard`) is used when a job names none.

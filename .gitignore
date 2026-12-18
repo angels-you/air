@@ -53,6 +53,7 @@ venv/
 
 # private test tracks: never committed
 tests/music/
+/music/
 
 # local notes
 /cmd/run.md

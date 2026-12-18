@@ -14,6 +14,8 @@
 #   MODELS=1 cmd/run.sh            with every enabled local model service
 #   MODELS="librosa clap" cmd/run.sh   with some of them
 #   GPU=1 MODELS=1 cmd/run.sh      the GPU images of the models (NVIDIA host, see cmd/services.sh)
+#   RUNPOD=1 cmd/run.sh           FFmpeg + remote CLAP, key from cmd/runpod/.env
+#   RUNPOD=bundle RUNPOD_BUNDLE_ENDPOINT=ID cmd/run.sh    isolated four-model test
 #   APP_ENV=stage cmd/run.sh       another environment than the env file
 #   cmd/run.sh stop                stops air, the model services and the local nats
 # With PORT set in the env file the check page is published on that port,
@@ -53,13 +55,12 @@ ENV_TMP=$(mktemp -d)
 chmod 700 "$ENV_TMP"
 trap 'rm -rf "$ENV_TMP"' EXIT
 
-ENV_FILES=()
+touch "$ENV_TMP/settings"
+chmod 600 "$ENV_TMP/settings"
+ENV_FILES=(--env-file "$ENV_TMP/settings")
 for f in "$ENV_COMMON" "$ENV_PROVIDERS" "$ENV_FILE"; do
   if [ -f "$f" ]; then
-    out="$ENV_TMP/$(basename "$f" | sed "s/^\\.//")"
-    normalize "$f" > "$out"
-    chmod 600 "$out"
-    ENV_FILES+=(--env-file "$out")
+    normalize "$f" >> "$ENV_TMP/settings"
   else
     echo "run: $f not found, skipped" >&2
   fi
@@ -75,6 +76,33 @@ if [ "${1:-}" = "stop" ]; then
 fi
 
 VERSION=${1:-latest}
+
+# Use only the endpoint key from the bench file. Never pass its value in argv.
+CLAP_TARGET=$(awk -F= '$1=="CLAP_DEVICE" {v=tolower($2)} END {print v}' "$ENV_TMP/settings" 2>/dev/null || true)
+if [ "${RUNPOD:-}" = "1" ] || [ "${RUNPOD:-}" = "bundle" ]; then
+  CLAP_TARGET=runpod
+  if [ -n "${RUNPOD_API:-}" ]; then
+    ENV_FILES+=(-e RUNPOD_API)
+  elif [ -f cmd/runpod/.env ]; then
+    normalize cmd/runpod/.env | awk '/^RUNPOD_API=/{print}' >> "$ENV_TMP/settings"
+  fi
+  if [ -z "${RUNPOD_API:-}" ] && ! grep -q '^RUNPOD_API=.' "$ENV_TMP/settings"; then
+    echo "run: set RUNPOD_API in cmd/runpod/.env or the environment" >&2
+    exit 1
+  fi
+  if [ "$RUNPOD" = bundle ]; then
+    : "${RUNPOD_BUNDLE_ENDPOINT:?set RUNPOD_BUNDLE_ENDPOINT to the four-model test endpoint ID}"
+    ENV_FILES+=(-e RUNPOD_ENABLED=true -e RUNPOD_BUNDLE_ENDPOINT="$RUNPOD_BUNDLE_ENDPOINT"
+      -e RUNPOD_BUNDLE_WAIT="${RUNPOD_BUNDLE_WAIT:-2s}" -e RUNPOD_TIMEOUT="${RUNPOD_TIMEOUT:-480s}"
+      -e REPORT_DEFAULT_PROFILE=runpod_bundle -e CLAP_ENABLED=false)
+  else
+    ENV_FILES+=(-e RUNPOD_ENABLED=true -e RUNPOD_ENDPOINT="${RUNPOD_ENDPOINT:-b0giash6vehnyg}"
+      -e CLAP_ENABLED=true -e CLAP_DEVICE=runpod -e REPORT_DEFAULT_PROFILE="${REPORT_DEFAULT_PROFILE:-runpod}")
+  fi
+  if [ "$RUNPOD" = bundle ] || [ "${REPORT_DEFAULT_PROFILE:-runpod}" = runpod ]; then
+    ENV_FILES+=(-e REPORT_MAX_COST="${REPORT_MAX_COST:-0.01}" -e REPORT_STRICT_BUDGET=true)
+  fi
+fi
 
 # the network, the shared temp volume and the local nats
 docker network inspect "$NETWORK" >/dev/null 2>&1 || docker network create "$NETWORK" >/dev/null
@@ -100,13 +128,17 @@ if [ -n "${MODELS:-}" ]; then
     MODELS=""
     for n in librosa clap demucs whisper essentia allinone musicnn mert muq panns basicpitch songformer condense; do
       key="$(echo "$n" | tr '[:lower:]' '[:upper:]')_ENABLED"
-      v=$(cat "$ENV_TMP/env.common" "$ENV_TMP/env.providers" "$ENV_TMP/env" 2>/dev/null | grep "^$key=" | tail -1 | cut -d= -f2 || true)
+      v=$(awk -F= -v name="$key" '$1==name {v=$2} END {print v}' "$ENV_TMP/settings")
       [ "$v" = "true" ] && MODELS="$MODELS $n"
     done
     echo "run: model services:${MODELS:- none enabled}"
   fi
-  # shellcheck disable=SC2086
-  [ -n "$MODELS" ] && cmd/services.sh up $MODELS
+  services=()
+  for n in $MODELS; do
+    if [ "$n" = clap ] && [ "$CLAP_TARGET" = runpod ]; then continue; fi
+    services+=("$n")
+  done
+  if [ "${#services[@]}" -gt 0 ]; then cmd/services.sh up "${services[@]}"; fi
 fi
 
 # the environment: APP_ENV of the shell wins over the env file (dev, stage, prod)
@@ -119,23 +151,33 @@ fi
 # their device so that they queue under GPU_CONCURRENCY
 if [ -n "${GPU:-}" ]; then
   for n in CLAP DEMUCS WHISPER ALLINONE MERT MUQ PANNS SONGFORMER; do
+    if [ "$n" = CLAP ] && [ "$CLAP_TARGET" = runpod ]; then continue; fi
     ENV_ARGS+=(-e "${n}_DEVICE=cuda")
   done
 fi
 
+# Keep local entry points that can start a paid GPU on loopback.
+BIND=""
+if [ "$CLAP_TARGET" = runpod ]; then BIND="127.0.0.1:"; fi
+
 # the check page: PORT of the env file, published on the same host port
-PAGE_PORT=$( (cat "$ENV_TMP"/* 2>/dev/null | grep -E '^PORT=' || true) | tail -1 | cut -d= -f2)
+PAGE_PORT=$(awk -F= '$1=="PORT" {v=$2} END {print v}' "$ENV_TMP/settings")
 PAGE_ARGS=()
 if [ -n "$PAGE_PORT" ]; then
-  PAGE_ARGS=(-p "$PAGE_PORT:$PAGE_PORT")
+  PAGE_ARGS=(-p "${BIND}$PAGE_PORT:$PAGE_PORT")
   echo "page: http://localhost:$PAGE_PORT"
 fi
 
 # gRPC: GRPC_PORT of the env file, published on the same host port
-RPC_PORT=$( (cat "$ENV_TMP"/* 2>/dev/null | grep -E '^GRPC_PORT=' || true) | tail -1 | cut -d= -f2)
+RPC_PORT=$(awk -F= '$1=="GRPC_PORT" {v=$2} END {print v}' "$ENV_TMP/settings")
+if [ -n "${GRPC_PORT:-}" ]; then
+  RPC_PORT=$GRPC_PORT
+  ENV_ARGS+=(-e GRPC_PORT="$RPC_PORT")
+fi
+if [ -n "${GRPC_TOKEN:-}" ]; then ENV_ARGS+=(-e GRPC_TOKEN); fi
 RPC_ARGS=()
 if [ -n "$RPC_PORT" ]; then
-  RPC_ARGS=(-p "$RPC_PORT:$RPC_PORT")
+  RPC_ARGS=(-p "${BIND}$RPC_PORT:$RPC_PORT")
   echo "grpc: localhost:$RPC_PORT"
 fi
 
