@@ -14,6 +14,7 @@ import (
 // structured sends schema-constrained requests to the Responses API.
 type structured struct {
 	cfg    Config
+	model  string
 	client *providers.Client
 	prompt *Prompt
 	schema *schema.Schema
@@ -37,8 +38,10 @@ type inputMessage struct {
 
 // inputContent is one content part.
 type inputContent struct {
-	Type string `json:"type"`
-	Text string `json:"text"`
+	Type     string `json:"type"`
+	Text     string `json:"text,omitempty"`
+	ImageURL string `json:"image_url,omitempty"`
+	Detail   string `json:"detail,omitempty"`
 }
 
 // textConfig asks for Structured Outputs.
@@ -85,12 +88,17 @@ type response struct {
 
 // request sends one user input and decodes a validated answer into dst.
 func (a *structured) request(ctx context.Context, provider providers.Provider, name, instructions, input string, limit int, dst any) (*models.ProviderResult, error) {
+	return a.requestContent(ctx, provider, name, instructions, []inputContent{{Type: "input_text", Text: input}}, limit, dst)
+}
+
+// requestContent sends text and optional image parts in one Responses request.
+func (a *structured) requestContent(ctx context.Context, provider providers.Provider, name, instructions string, content []inputContent, limit int, dst any) (*models.ProviderResult, error) {
 	body := responseRequest{
-		Model:        a.cfg.SummaryModel,
+		Model:        a.model,
 		Instructions: instructions,
 		Input: []inputMessage{{
 			Role:    "user",
-			Content: []inputContent{{Type: "input_text", Text: input}},
+			Content: content,
 		}},
 		Text: textConfig{Format: formatConfig{
 			Type:   "json_schema",
@@ -126,7 +134,7 @@ func (a *structured) parse(resp *providers.Response, provider providers.Provider
 	r.Attempts = resp.Attempts
 	r.Model = out.Model
 	if r.Model == "" {
-		r.Model = a.cfg.SummaryModel
+		r.Model = a.model
 	}
 	r.Version = r.Model
 

@@ -155,8 +155,9 @@ func (a *Request) Duration() float64 {
 // Results are the finished provider results of one job; safe for
 // concurrent use.
 type Results struct {
-	mu   sync.RWMutex
-	list map[string]*models.ProviderResult
+	mu                sync.RWMutex
+	list              map[string]*models.ProviderResult
+	generatedEnvelope []float64
 }
 
 // NewResults is an empty set.
@@ -190,27 +191,70 @@ func (a *Results) Useful(name string) *models.ProviderResult {
 	return r
 }
 
-// StructureProviders find the sections of a track, the preferred first.
-var StructureProviders = []string{"songformer", "allinone", models.RunpodBundle, "cyanite", models.StructureMath}
+// StructureLocal lists the audio models limited to ten minutes.
+var StructureLocal = []string{models.SongFormer, "allinone", models.RunpodBundle}
 
-// StructureLocal are the structure providers of the analyze stage: what a
-// provider that cuts its clip from the chorus names in Info.AfterAny.
-var StructureLocal = []string{"songformer", "allinone", models.RunpodBundle}
+// StructureReady waits for the last planned step of the fallback chain.
+var StructureReady = []string{models.StructureMath, models.StructureGPT, models.SongFormer}
 
-// Sections are the sections of the track from the first structure
-// provider that has them; nil when none is known yet.
+// Sections selects the preferred sections for a clip.
 func Sections(req *Request) []models.Section {
 	if req == nil || req.Results == nil {
 		return nil
 	}
+	return req.Results.Sections()
+}
 
-	for _, name := range StructureProviders {
-		if r := req.Results.Useful(name); r != nil && r.Out != nil && len(r.Out.Structure) > 0 {
+// Sections returns the first usable result in priority order.
+func (a *Results) Sections() []models.Section {
+	for _, name := range models.StructureOrder {
+		if r := a.Useful(name); r != nil && r.Out != nil && len(r.Out.Structure) > 0 {
 			return r.Out.Structure
 		}
 	}
-
 	return nil
+}
+
+// Envelope prefers supplied peaks unless their file hash contradicts the probe.
+func (a *Request) Envelope() []float64 {
+	bee := a.Job.Technical
+	match := a.Job.WaveformOnly() || bee == nil || bee.SHA256 == "" || a.SHA256 == "" || bee.SHA256 == a.SHA256
+	if peaks := a.Job.Waveform; len(peaks) > 0 && match {
+		wave := make([]float64, len(peaks))
+		for i, v := range peaks {
+			wave[i] = float64(v) / 255
+		}
+		return wave
+	}
+	if a.Results != nil {
+		f := a.Results.Useful(FFmpeg)
+		if f != nil && f.Out != nil && f.Out.Technical != nil && len(f.Out.Technical.Envelope) > 0 {
+			return f.Out.Technical.Envelope
+		}
+		a.Results.mu.RLock()
+		defer a.Results.mu.RUnlock()
+		return a.Results.generatedEnvelope
+	}
+	return nil
+}
+
+// PrepareEnvelope measures the original only if neither Bee nor the technical pass supplied an envelope.
+// The subsequent math fallback reuses the measurement.
+func (a *Request) PrepareEnvelope(ctx context.Context) ([]float64, error) {
+	wave := a.Envelope()
+	if len(wave) > 0 || a.Prep == nil || a.Prep.Tools == nil || a.Original == "" {
+		return wave, nil
+	}
+	t, err := a.Prep.Tools.Measure(ctx, a.Original, a.Probe, a.Dir)
+	if err != nil {
+		return nil, err
+	}
+	if a.Results != nil {
+		a.Results.mu.Lock()
+		a.Results.generatedEnvelope = t.Envelope
+		a.Results.mu.Unlock()
+	}
+	return t.Envelope, nil
 }
 
 // All is a snapshot of every result.

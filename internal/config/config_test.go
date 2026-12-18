@@ -16,7 +16,7 @@ func clean(t *testing.T, env map[string]string) {
 	t.Helper()
 	for _, kv := range os.Environ() {
 		k, _, _ := strings.Cut(kv, "=")
-		for _, p := range []string{"NATS_", "OPENAI_", "APP_", "REPORT_", "RUNPOD_", "CLAP_", "WHISPER_", "CONDENSE_", "STRUCTURE_MATH_", "ALLOWED_", "ALLOW_", "TEMP_", "NO_TRAINING", "PORT", "PASS", "WEB_", "HEALTH_", "GRPC_"} {
+		for _, p := range []string{"NATS_", "OPENAI_", "APP_", "REPORT_", "RUNPOD_", "CLAP_", "WHISPER_", "CONDENSE_", "STRUCTURE_MATH_", "STRUCTURE_GPT_", "ALLOWED_", "ALLOW_", "TEMP_", "NO_TRAINING", "PORT", "PASS", "WEB_", "HEALTH_", "GRPC_"} {
 			if strings.HasPrefix(k, p) {
 				t.Setenv(k, "")
 				os.Unsetenv(k)
@@ -318,5 +318,17 @@ func TestStructureMath(t *testing.T) {
 	t.Setenv("STRUCTURE_MATH_MAX_DURATION", "5s")
 	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "STRUCTURE_MATH_MAX_DURATION") {
 		t.Fatal(err)
+	}
+}
+
+// TestStructureGPT verifies independent model and timeout configuration.
+func TestStructureGPT(t *testing.T) {
+	clean(t, map[string]string{"APP_ENV": "development", "STRUCTURE_GPT_MODEL": "vision", "STRUCTURE_GPT_TIMEOUT": "30s", "OPENAI_SUMMARY_MODEL": "text"})
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.StructureGPT.Enabled || c.StructureGPT.Model != "vision" || c.StructureGPT.Timeout != 30*time.Second || c.OpenAI.SummaryModel != "text" {
+		t.Fatal(c.StructureGPT)
 	}
 }

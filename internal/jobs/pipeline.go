@@ -186,6 +186,12 @@ func (a *Pipeline) run(ctx context.Context, j *models.Job, raw []byte, attempt i
 		req.Probe, req.Original, req.Dir = probe, original, dir
 		req.SHA256, req.Size = info.SHA256, info.Size
 		req.Prep = &audio.Preparer{Tools: a.Tools, Original: original, Probe: probe, Dir: dir, Context: ctx}
+	} else if plan.Has(models.StructureGPT) {
+		// Bind paid retries to both the peaks and their time scale.
+		h := sha256.New()
+		fmt.Fprintf(h, "%g:", req.Duration())
+		h.Write(j.Waveform)
+		req.SHA256 = hex.EncodeToString(h.Sum(nil))
 	}
 	req.IdempotencyKey = idempotencyKey(j.JobID, req.SHA256)
 
@@ -603,11 +609,11 @@ func (a *Pipeline) reportInfo(sr *models.ProviderResult, language string) *model
 //	          music report is missing
 //	complete  every required stage and every available asked provider ended
 func status(plan *providers.Plan, results *providers.Results) models.Status {
-	required := providers.FFmpeg
 	if plan.WaveformOnly {
-		required = models.StructureMath
-	}
-	if results.Useful(required) == nil {
+		if len(results.Sections()) == 0 {
+			return models.StatusFailed
+		}
+	} else if results.Useful(providers.FFmpeg) == nil {
 		return models.StatusFailed
 	}
 

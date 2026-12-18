@@ -326,6 +326,19 @@ func (a *app) register() error {
 	r.Register(local.NewBundle(clap))
 	r.Register(local.NewAllInOne(cfg.AllInOne))
 	r.Register(local.NewSongFormer(cfg.SongFormer))
+	var structurePrompt *openai.Prompt
+	var structureSchema *schema.Schema
+	if cfg.OpenAI.Enabled && cfg.StructureGPT.Enabled {
+		structurePrompt, err = openai.LoadPrompt(filepath.Join(cfg.PromptsDir, "structure_gpt.md"))
+		if err != nil {
+			return err
+		}
+		structureSchema, err = schema.Load(filepath.Join(cfg.SchemasDir, "structure_gpt.json"))
+		if err != nil {
+			return err
+		}
+	}
+	r.Register(openai.NewStructure(cfg.OpenAI, cfg.StructureGPT, structurePrompt, structureSchema, m))
 	r.Register(local.NewStructureMath(cfg.StructureMath))
 	r.Register(local.NewEssentia(cfg.Essentia))
 	r.Register(local.NewMusiCNN(cfg.MusiCNN))

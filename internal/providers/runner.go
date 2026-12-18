@@ -225,6 +225,13 @@ func (a *Runner) one(ctx context.Context, req *Request, p *Planned, slots chan s
 		log = a.Log
 	}
 
+	// Decide before looking up paid results or reserving budget. Dependencies
+	// ensure that higher-priority results are final at this point.
+	if (name == models.StructureGPT || name == models.StructureMath) && len(req.Results.Sections()) > 0 {
+		r := Skip(p.Provider, models.StatusSkipped, models.CodeNotRequested, "preferred structure already available")
+		return a.finish(req, p, r, time.Now(), log)
+	}
+
 	// a slot of the job, then of the device
 	select {
 	case slots <- struct{}{}:
@@ -263,6 +270,18 @@ func (a *Runner) one(ctx context.Context, req *Request, p *Planned, slots chan s
 	timeout := p.Info.Timeout
 	if timeout <= 0 && p.Info.Kind != models.KindLocal {
 		timeout = a.DefaultTimeout
+	}
+
+	// A slow model must leave time for the fallback before the stage ends.
+	if end, ok := ctx.Deadline(); ok && (name == models.SongFormer || name == models.StructureGPT) {
+		left := time.Until(end)
+		reserve := min(left/10, 5*time.Second)
+		if name == models.SongFormer {
+			reserve = min(left/3, 2*time.Minute)
+		}
+		if timeout <= 0 || timeout > left-reserve {
+			timeout = max(time.Nanosecond, left-reserve)
+		}
 	}
 
 	pctx := ctx

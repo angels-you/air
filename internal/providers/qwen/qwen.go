@@ -95,7 +95,7 @@ func (a *Qwen) Capabilities() []models.Capability {
 // docs, the local endpoint depends on the inference server: unverified.
 func (a *Qwen) Info() providers.Info {
 	i := providers.Info{
-		Kind: models.KindHybrid, Stage: providers.StageAnalyze, After: []string{providers.Condense}, AfterAny: providers.StructureLocal,
+		Kind: models.KindHybrid, Stage: providers.StageAnalyze, After: []string{providers.Condense}, AfterAny: providers.StructureReady,
 		Audio: []audio.Spec{spec}, Verified: false, Timeout: a.cfg.Timeout,
 	}
 

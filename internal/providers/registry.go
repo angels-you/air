@@ -154,7 +154,7 @@ type Planned struct {
 // Plan is the providers of a job: those that run and the refusals.
 type Plan struct {
 	Profile      string
-	WaveformOnly bool // no audio file or external providers
+	WaveformOnly bool // no audio file or FFmpeg
 	Summary      bool // a music report was asked for (even if the summary cannot run: the report is then partial), else a technical analysis
 	Run          []*Planned
 	Refused      []*models.ProviderResult
@@ -229,9 +229,12 @@ func (a *Registry) Plan(job *models.Job, defaultProfile string) (*Plan, error) {
 	plan.WaveformOnly = job.WaveformOnly()
 	summary := !plan.WaveformOnly && o.Summary && prof.WantsSummary()
 
-	// Every job includes waveform analysis, even with an explicit provider list.
+	// Keep math available even if the preferred analyzers are unavailable.
 	if !plan.WaveformOnly {
 		names = prepend(names, FFmpeg)
+	}
+	if _, registered := a.Get(models.StructureGPT); registered && slices.Contains(names, models.SongFormer) {
+		names = appendOnce(names, models.StructureGPT)
 	}
 	if _, registered := a.Get(models.StructureMath); registered {
 		names = appendOnce(names, models.StructureMath)

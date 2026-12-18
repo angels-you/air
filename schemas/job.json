@@ -12,7 +12,7 @@
       "required": ["waveform", "technical", "options"],
       "properties": {
         "technical": {"type": "object", "required": ["duration"], "properties": {"duration": {"type": "number", "minimum": 0}}},
-        "options": {"required": ["providers"], "properties": {"providers": {"const": ["structure-math"]}, "structure": {"const": true}}}
+        "options": {"required": ["providers"], "properties": {"providers": {"enum": [["structure-math"], ["structure-gpt"]]}, "structure": {"const": true}}}
       }
     }
   ],

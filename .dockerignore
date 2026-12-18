@@ -27,6 +27,7 @@ services/*/*
 # the common structure interface is Go code of the module itself
 !services/structure/*.go
 !services/structure-math/*.go
+!services/structure-gpt/*.go
 **/__pycache__
 **/*.pyc
 **/*.test

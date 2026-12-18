@@ -9,8 +9,15 @@ import (
 	"strings"
 )
 
-// StructureMath is the built-in waveform analyzer.
-const StructureMath = "structure-math"
+// Structure analyzers in the AIR fallback chain.
+const (
+	SongFormer    = "songformer"
+	StructureGPT  = "structure-gpt"
+	StructureMath = "structure-math"
+)
+
+// StructureOrder keeps report and clip selection consistent.
+var StructureOrder = []string{SongFormer, StructureGPT, StructureMath}
 
 // Job is one analysis request (NATS_IN).
 type Job struct {
@@ -59,7 +66,7 @@ func (a *Job) UnmarshalJSON(data []byte) error {
 // WaveformOnly identifies a standalone structure job without an audio source.
 func (a *Job) WaveformOnly() bool {
 	o := a.Options
-	return a.URL == "" && o.Structure && len(o.Providers) == 1 && o.Providers[0] == StructureMath &&
+	return a.URL == "" && o.Structure && len(o.Providers) == 1 && (o.Providers[0] == StructureMath || o.Providers[0] == StructureGPT) &&
 		len(a.Waveform) > 0 && a.Technical != nil && a.Technical.Duration != nil && *a.Technical.Duration > 0
 }
 

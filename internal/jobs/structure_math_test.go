@@ -99,20 +99,19 @@ func TestStructureRouting(t *testing.T) {
 		req := &providers.Request{Job: job, Options: job.Options, Probe: &audio.Probe{Duration: d}}
 		results := p.Runner.Run(t.Context(), req, plan, &pricing.Budget{}, providers.Deadlines{}, nil)
 		r := results.Get(math.Name())
-		if r == nil || r.Status != models.StatusComplete || r.Attempts != 1 || r.Out == nil || len(r.Out.Structure) == 0 {
-			t.Fatalf("%v: expected one waveform analysis, got %+v", d, r)
-		}
 		if d <= 600 {
-			if model.calls != 1 || providers.Sections(req)[0].Label != section.Chorus {
-				t.Fatalf("%v: primary sections lost", d)
+			if r.Status != models.StatusSkipped || r.Attempts != 0 || model.calls != 1 || providers.Sections(req)[0].Label != section.Chorus {
+				t.Fatalf("%v: primary should short-circuit waveform analysis, got %+v", d, r)
 			}
+		} else if r.Status != models.StatusComplete || r.Attempts != 1 || r.Out == nil || len(r.Out.Structure) == 0 {
+			t.Fatalf("%v: expected one waveform analysis, got %+v", d, r)
 		} else if model.calls != 0 || results.Get(model.Name()).Status != models.StatusSkipped {
 			t.Fatalf("%v: expected primary to be skipped, got %d calls", d, model.calls)
 		}
 	}
 	for _, step := range plan.Run {
-		if step.Provider.Name() == math.Name() && !reflect.DeepEqual(step.Info.After, []string{providers.FFmpeg}) {
-			t.Fatalf("waveform analysis should wait only for ffmpeg: %v", step.Info.After)
+		if step.Provider.Name() == math.Name() && !reflect.DeepEqual(step.Info.After, []string{providers.FFmpeg, models.SongFormer, models.StructureGPT}) {
+			t.Fatalf("waveform analysis should wait for ffmpeg and preferred providers: %v", step.Info.After)
 		}
 	}
 }
@@ -130,12 +129,14 @@ func TestStructureFallback(t *testing.T) {
 		r, sent := runParts(t, p, `{"job_id":"`+mode+`","url":"`+src.URL+`/tone","options":{"profile":"custom","providers":["songformer"],"summary":false}}`)
 		validResult(t, r)
 		checkStructurePart(t, r, sent)
-		if state := r.Providers[math.Name()]; state == nil || state.Status != models.StatusComplete {
-			t.Fatalf("%s: waveform analysis did not complete: %+v", mode, state)
-		}
 		want := math.Name()
+		status := models.StatusComplete
 		if mode == "success" {
 			want = model.Name()
+			status = models.StatusSkipped
+		}
+		if state := r.Providers[math.Name()]; state == nil || state.Status != status {
+			t.Fatalf("%s: unexpected waveform analysis: %+v", mode, state)
 		}
 		if model.calls != 1 || len(r.Structure) != 1 || r.Structure[0].Provider != want || r.Structure[0].Label == section.Silence {
 			t.Fatalf("%s: %+v %+v %+v", mode, r.Structure, r.Providers, r.Errors)

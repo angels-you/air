@@ -19,12 +19,11 @@ import (
 
 // Preferences: for each value, the providers in order of trust.
 var (
-	tempoOrder     = []string{"essentia", "librosa", "cyanite", "reccobeats"}
-	keyOrder       = []string{"essentia", "cyanite", "librosa"}
-	beatsOrder     = []string{"allinone", models.RunpodBundle, "librosa"}
-	structureOrder = []string{"songformer", "allinone", models.RunpodBundle, "cyanite", models.StructureMath}
-	featuresOrder  = []string{"reccobeats", "cyanite", "essentia"}
-	lyricsOrder    = []string{"whisper", models.RunpodBundle, "openai_transcribe", "gemini"}
+	tempoOrder    = []string{"essentia", "librosa", "cyanite", "reccobeats"}
+	keyOrder      = []string{"essentia", "cyanite", "librosa"}
+	beatsOrder    = []string{"allinone", models.RunpodBundle, "librosa"}
+	featuresOrder = []string{"reccobeats", "cyanite", "essentia"}
+	lyricsOrder   = []string{"whisper", models.RunpodBundle, "openai_transcribe", "gemini"}
 )
 
 // gridProviders analyze the structure of the track, slowly. The tone of
@@ -602,8 +601,9 @@ func (a *builder) structure() {
 		return
 	}
 
-	for _, r := range a.ordered(structureOrder) {
-		if len(r.Out.Structure) == 0 {
+	for _, name := range models.StructureOrder {
+		r := a.useful(name)
+		if r == nil || len(r.Out.Structure) == 0 {
 			continue
 		}
 

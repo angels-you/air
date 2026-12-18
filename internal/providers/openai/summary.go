@@ -146,7 +146,7 @@ func (a *Summary) vocabulary() map[string][]string {
 // NewSummary is the provider; language is REPORT_LANGUAGE.
 func NewSummary(cfg Config, prompt *Prompt, s *schema.Schema, language string, agg aggregate.Options, observer providers.HTTPObserver) *Summary {
 	return &Summary{
-		structured: structured{cfg: cfg, client: cfg.client(providers.OpenAISummary, observer), prompt: prompt, schema: s},
+		structured: structured{cfg: cfg, model: cfg.SummaryModel, client: cfg.client(providers.OpenAISummary, observer), prompt: prompt, schema: s},
 		language:   language, agg: agg,
 	}
 }

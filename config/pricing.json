@@ -21,6 +21,24 @@
       "notes": "AIR ships no price. Fill the components the provider bills from the official price page."
     },
     {
+      "provider": "structure-gpt",
+      "model": "*",
+      "input_per_1m_tokens": null,
+      "cached_input_per_1m_tokens": null,
+      "audio_input_per_1m_tokens": null,
+      "output_per_1m_tokens": null,
+      "per_second": null,
+      "per_minute": null,
+      "per_request": null,
+      "per_track": null,
+      "per_batch": null,
+      "batch_size": 0,
+      "audio_tokens_per_second": null,
+      "source": "https://openai.com/api/pricing/",
+      "verified_at": null,
+      "notes": "AIR ships no price. Fill the components the provider bills from the official price page."
+    },
+    {
       "provider": "openai_embeddings",
       "model": "*",
       "input_per_1m_tokens": null,

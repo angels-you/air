@@ -67,7 +67,7 @@ func (a *ReccoBeats) Capabilities() []models.Capability {
 // Info: the response field names are not verified on a live answer.
 func (a *ReccoBeats) Info() providers.Info {
 	return providers.Info{
-		Kind: models.KindAPI, Stage: providers.StageAnalyze, AfterAny: providers.StructureLocal,
+		Kind: models.KindAPI, Stage: providers.StageAnalyze, AfterAny: providers.StructureReady,
 		SendsAudio: true, Verified: false, Timeout: a.cfg.Timeout,
 	}
 }

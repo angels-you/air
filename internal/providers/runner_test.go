@@ -228,7 +228,7 @@ func TestRunnerSoftDependency(t *testing.T) {
 }
 
 // TestRunnerAlternatives waits for the first planned alternative only:
-// the sections come from songformer and nobody waits for allinone.
+// the sections come from songformer and nobody waits for the second alternative.
 func TestRunnerAlternatives(t *testing.T) {
 	var fastDone, slowDone atomic.Bool
 	sections := func(name string, d time.Duration, flag *atomic.Bool) *fake {
@@ -241,10 +241,10 @@ func TestRunnerAlternatives(t *testing.T) {
 		}}
 	}
 	songformer := sections("songformer", 60*time.Millisecond, &fastDone)
-	allinone := sections("allinone", 400*time.Millisecond, &slowDone)
+	other := sections(models.StructureGPT, 400*time.Millisecond, &slowDone)
 
 	info := localInfo()
-	info.AfterAny = StructureLocal
+	info.AfterAny = []string{models.SongFormer, models.StructureGPT}
 	var from atomic.Value
 	var early atomic.Bool
 	clip := &fake{name: "clip", info: info, analyze: func(ctx context.Context, req *Request) (*models.ProviderResult, error) {
@@ -256,16 +256,16 @@ func TestRunnerAlternatives(t *testing.T) {
 	}}
 
 	r := &Runner{ProviderConcurrency: 4}
-	r.Run(context.Background(), request(), planOf(clip, allinone, songformer), &pricing.Budget{}, Deadlines{}, nil)
+	r.Run(context.Background(), request(), planOf(clip, other, songformer), &pricing.Budget{}, Deadlines{}, nil)
 	if from.Load() != "songformer" || !fastDone.Load() || !early.Load() {
-		t.Errorf("sections from %v, songformer done %v, started before allinone ended %v", from.Load(), fastDone.Load(), early.Load())
+		t.Errorf("sections from %v, songformer done %v, started before other ended %v", from.Load(), fastDone.Load(), early.Load())
 	}
 
 	// without songformer in the plan the next alternative is waited for
 	from, slowDone = atomic.Value{}, atomic.Bool{}
-	r.Run(context.Background(), request(), planOf(clip, allinone), &pricing.Budget{}, Deadlines{}, nil)
-	if from.Load() != "allinone" || early.Load() {
-		t.Errorf("sections from %v, started before allinone ended %v", from.Load(), early.Load())
+	r.Run(context.Background(), request(), planOf(clip, other), &pricing.Budget{}, Deadlines{}, nil)
+	if from.Load() != models.StructureGPT || early.Load() {
+		t.Errorf("sections from %v, started before other ended %v", from.Load(), early.Load())
 	}
 
 	// none planned: no wait and no sections
@@ -600,5 +600,19 @@ func TestRunnerRefusedAndSanitized(t *testing.T) {
 	}
 	if x.Provider != "p" || x.Adapter != "test" || x.Kind != models.KindLocal || x.Finished < x.Started {
 		t.Errorf("common fields = %+v", x)
+	}
+}
+
+// TestStructureTimeout leaves enough time for math after the GPT deadline.
+func TestStructureTimeout(t *testing.T) {
+	gpt := &fake{name: models.StructureGPT, info: localInfo(), analyze: blockUntilDone}
+	info := localInfo()
+	info.After = []string{models.StructureGPT}
+	fallback := &fake{name: models.StructureMath, info: info}
+	runner := &Runner{ProviderConcurrency: 1}
+	dl := Deadlines{Analyze: time.Now().Add(time.Second)}
+	res := runner.Run(t.Context(), request(), planOf(gpt, fallback), &pricing.Budget{}, dl, nil)
+	if res.Get(models.StructureGPT).Status != models.StatusTimeout || res.Get(models.StructureMath).Status != models.StatusComplete {
+		t.Fatal(res.All())
 	}
 }

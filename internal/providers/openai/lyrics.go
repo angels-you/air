@@ -19,7 +19,7 @@ type Lyrics struct {
 // NewLyrics uses the summary model with its own prompt, schema and usage.
 func NewLyrics(cfg Config, prompt *Prompt, s *schema.Schema, observer providers.HTTPObserver) *Lyrics {
 	return &Lyrics{structured: structured{
-		cfg: cfg, client: cfg.client("openai_lyrics", observer), prompt: prompt, schema: s,
+		cfg: cfg, model: cfg.SummaryModel, client: cfg.client("openai_lyrics", observer), prompt: prompt, schema: s,
 	}}
 }
 

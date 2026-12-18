@@ -101,6 +101,7 @@ type Config struct {
 	Demucs        local.ServiceConfig     `prefix:"DEMUCS_"`
 	Whisper       local.WhisperConfig     `prefix:"WHISPER_"`
 	AllInOne      local.ServiceConfig     `prefix:"ALLINONE_"`
+	StructureGPT  openai.StructureConfig  `prefix:"STRUCTURE_GPT_"`
 	StructureMath structuremath.Config    `prefix:"STRUCTURE_MATH_"`
 	SongFormer    local.ServiceConfig     `prefix:"SONGFORMER_"`
 	MusiCNN       local.ServiceConfig     `prefix:"MUSICNN_"`
@@ -260,6 +261,7 @@ func (a *Config) defaults() {
 	a.Demucs = model(false, "http://air-demucs:8080", "htdemucs", 1500*time.Second)
 	a.Whisper = local.WhisperConfig{ServiceConfig: model(false, "http://air-whisper:8080", "base", 1500*time.Second), ComputeType: "int8", VocalsOnly: true, Mode: local.WhisperLanguage, InstrumentalSkip: local.WhisperInstrumentalSkip}
 	a.AllInOne = model(false, "http://air-allinone:8090", "harmonix-all", 1800*time.Second)
+	a.StructureGPT = openai.StructureConfig{Enabled: true, Timeout: 90 * time.Second}
 	a.StructureMath = structuremath.Defaults()
 	a.SongFormer = model(false, "http://air-songformer:8080", "SongFormer", 900*time.Second)
 	a.MusiCNN = model(false, "http://air-musicnn:8090", "", 300*time.Second)
@@ -406,6 +408,9 @@ func (a *Config) Validate() error {
 		errs = append(errs, err)
 	}
 
+	if a.StructureGPT.Enabled && a.StructureGPT.Timeout <= 0 {
+		errs = append(errs, errors.New("config: STRUCTURE_GPT_TIMEOUT must be positive"))
+	}
 	errs = append(errs, a.StructureMath.Validate())
 	errs = append(errs, a.validateDirs()...)
 	errs = append(errs, a.NATS.validate()...)

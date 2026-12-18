@@ -1,0 +1,23 @@
+{
+  "version": "1.0.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["provider", "duration", "segments"],
+  "properties": {
+    "provider": {"type": "string", "enum": ["structure-gpt"]},
+    "duration": {"type": "number"},
+    "segments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["start", "end", "label"],
+        "properties": {
+          "start": {"type": "number"},
+          "end": {"type": "number"},
+          "label": {"type": "string", "enum": ["intro", "verse", "pre", "chorus", "bridge", "instrumental", "solo", "break", "outro", "silence", "unknown"]}
+        }
+      }
+    }
+  }
+}

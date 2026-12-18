@@ -61,6 +61,7 @@ GRPC_TOKEN=
 # OpenAI: the summary of the report (key + summary model)
 OPENAI_KEY=
 OPENAI_MODEL=
+STRUCTURE_GPT_MODEL=gpt-4.1-mini
 # OpenAI on the audio itself and the lyrics: a model switches each on (gpt-transcribe)
 OPENAI_AUDIO_MODEL=
 OPENAI_TRANSCRIBE_MODEL=
@@ -232,6 +233,7 @@ docker run -d --restart=always \
     -e OPENAI_ENABLED=$(on "$OPENAI_KEY") \
     -e OPENAI_API_KEY='$OPENAI_KEY' \
     -e OPENAI_SUMMARY_MODEL='$OPENAI_MODEL' \
+    -e STRUCTURE_GPT_MODEL='$STRUCTURE_GPT_MODEL' \
     -e OPENAI_AUDIO_ENABLED=$(on "$OPENAI_AUDIO_MODEL") \
     -e OPENAI_AUDIO_MODEL='$OPENAI_AUDIO_MODEL' \
     -e OPENAI_TRANSCRIBE_ENABLED=$(on "$OPENAI_TRANSCRIBE_MODEL") \

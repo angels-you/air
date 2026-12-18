@@ -302,7 +302,7 @@ func TestStructureRecognitionMetadata(t *testing.T) {
 	if rep.Technical == nil || rep.Technical.Format != "flac" || rep.Provenance["technical"].Provider != "ffmpeg" {
 		t.Error("technical")
 	}
-	if len(rep.Structure) != 2 || rep.Structure[1].Provider != "allinone" {
+	if len(rep.Structure) != 0 {
 		t.Errorf("structure = %+v", rep.Structure)
 	}
 	if len(rep.Music.Beats) != 2 || len(rep.Music.Downbeats) != 1 || rep.Provenance["music.beats"].Provider != "allinone" {
@@ -318,7 +318,14 @@ func TestStructureRecognitionMetadata(t *testing.T) {
 		t.Errorf("analyzed = %+v", rep.Analyzed)
 	}
 
-	// songformer outranks allinone for the sections; the beats stay with allinone
+	// Sections follow the fallback chain while the beat grid stays with All-In-One.
+	for _, name := range []string{models.StructureMath, models.StructureGPT} {
+		results[name] = ok(name, nil, &models.Outputs{Structure: []models.Section{{End: 40, Label: "unknown"}}})
+		rep = Build(&models.Job{}, results, nil, all())
+		if len(rep.Structure) != 1 || rep.Structure[0].Provider != name || rep.Provenance["structure"].Provider != name {
+			t.Fatalf("expected %s, got %+v", name, rep.Structure)
+		}
+	}
 	results["songformer"] = ok("songformer", nil, &models.Outputs{Structure: []models.Section{{Start: 0, End: 12, Label: "intro"}, {Start: 12, End: 30, Label: "verse"}, {Start: 30, End: 40, Label: "chorus"}}})
 	rep = Build(&models.Job{}, results, nil, all())
 	if len(rep.Structure) != 3 || rep.Structure[0].Provider != "songformer" {

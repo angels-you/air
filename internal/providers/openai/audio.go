@@ -54,7 +54,7 @@ func (a *Audio) Info() providers.Info {
 		Kind:       models.KindAPI,
 		Stage:      providers.StageAnalyze,
 		After:      []string{providers.Condense}, // the condensed clip when there is one
-		AfterAny:   providers.StructureLocal,     // the chorus window when known
+		AfterAny:   providers.StructureReady,     // the chorus window when known
 		Audio:      []audio.Spec{audioSpec},
 		SendsAudio: true,
 		Verified:   true,
